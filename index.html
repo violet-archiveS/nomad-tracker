@@ -269,13 +269,13 @@
     <div id="chartLegend" class="chart-legend"></div>
     <div id="chartBox">
       <div class="marker-row">
-        <span class="marker-label">급등 마커</span>
+        <span class="marker-label">급등 하이라이트</span>
         <div class="mk-toggles" id="mkToggles"></div>
       </div>
       <div id="chartEl" class="chart-canvas"></div>
       <div id="volEl" class="vol-canvas"></div>
       <div class="ma-toggles" id="maToggles"></div>
-      <div class="chart-note">일봉 · 이동평균선은 종가 기준 · 거래량은 하단 막대<br>마커 기준: 상한가(전일 종가 대비 +29.5% 이상) · 거래량 1,000만주 이상 · 거래대금 500억원 이상(종가×거래량)<br>봉이 촘촘하면 글자를 생략하고, 그 기간 3분의 1 넘게 해당하는 조건은 점이 차트를 덮어 표시하지 않아요(칩 숫자 참고).</div>
+      <div class="chart-note">일봉 · 이동평균선은 종가 기준 · 거래량은 하단 막대<br>배경 기둥: 빨강=상한가(전일 종가 대비 +29.5% 이상) · 노랑=거래량 1,000만주 이상 · 파랑=거래대금 500억원 이상(종가×거래량)<br>기간의 3분의 1 넘게 해당하는 조건은 배경이 통째로 칠해져 생략해요(칩 숫자 참고).</div>
     </div>
     <div id="chartMsg" class="chart-msg"></div>
   </div>
@@ -614,11 +614,12 @@ const MA_DEFS = [
 ];
 const maVisible = { ma5: true, ma20: true, ma60: true, ma120: true };
 
-/* 급등 마커: 상한가 / 거래량 1,000만주 / 거래대금 500억. 기본 모두 켜짐. */
+/* 급등 하이라이트: 상한가 / 거래량 1,000만주 / 거래대금 500억.
+   캔들 뒤 배경에 그날 세로 기둥으로 칠한다(숨긴 가격축을 쓰는 히스토그램 두 겹). 기본 모두 켜짐. */
 const MK_DEFS = [
-  { key: 'upper', label: '상한가', color: '#e03131', text: '상한가' },
-  { key: 'vol', label: '1천만주+', color: '#1971c2', text: '1천만' },
-  { key: 'amt', label: '500억+', color: '#e8590c', text: '500억' },
+  { key: 'upper', label: '상한가', color: '#ef4444', tint: 'rgba(239, 68, 68, 0.22)', desc: '전일 종가 대비 +29.5% 이상' },
+  { key: 'vol', label: '1천만주+', color: '#eab308', tint: 'rgba(250, 204, 21, 0.28)', desc: '거래량 1,000만주 이상' },
+  { key: 'amt', label: '500억+', color: '#3b82f6', tint: 'rgba(59, 130, 246, 0.18)', desc: '거래대금 500억원 이상(종가×거래량)' },
 ];
 const mkVisible = { upper: true, vol: true, amt: true };
 const MK_UPPER_PCT = 29.5;
@@ -642,22 +643,22 @@ function renderMkToggles(counts) {
   if (counts) mkCounts = counts;
   const c = mkCounts || { upper: 0, vol: 0, amt: 0 };
   document.getElementById('mkToggles').innerHTML = MK_DEFS.map(d =>
-    `<button class="mk-btn ${mkVisible[d.key] ? 'on' : ''}" onclick="toggleMarker('${d.key}')" aria-pressed="${mkVisible[d.key] ? 'true' : 'false'}" title="${d.label} 마커 켜기/끄기">
+    `<button class="mk-btn ${mkVisible[d.key] ? 'on' : ''}" onclick="toggleMarker('${d.key}')" aria-pressed="${mkVisible[d.key] ? 'true' : 'false'}" title="${d.label} 하이라이트 켜기/끄기 — ${d.desc}">
        <span class="mk-dot" style="background:${d.color}"></span>${d.label}<span class="mk-cnt">${c[d.key] || 0}</span>
      </button>`).join('');
 }
 
 function toggleMarker(key) {
   mkVisible[key] = !mkVisible[key];
-  applyMarkers();
+  applyHighlights();
 }
 
-/* 보고 있는 기간(periodRows) 안의 날짜만 마커로 올린다.
-   - 봉 간격이 좁으면 글자를 빼고 점·화살표만 남긴다(글자끼리 겹쳐 차트를 가리는 것을 막는다).
-   - 한 조건이 그 기간 날짜의 3분의 1 넘게 해당하면(대형주 거래대금 등) 점이 차트를 덮으므로
-     마커를 생략하고 칩의 숫자로만 보여준다. */
-function applyMarkers() {
-  if (!series.candle || !periodRows.length || !curRows) { renderMkToggles(); return; }
+/* 보고 있는 기간(periodRows) 안의 날짜만 배경 기둥으로 칠한다.
+   - 조건이 겹치면 상한가(빨강) > 1,000만주(노랑) > 500억(파랑) 순으로 한 색만 쓴다.
+   - 한 조건이 그 기간 날짜의 3분의 1 넘게 해당하면(대형주 거래대금 등) 배경이 통째로 칠해져
+     구간이 보이지 않으므로 생략하고 칩의 숫자로만 보여준다. */
+function applyHighlights() {
+  if (!series.candle || !series.hlVol || !series.hlUpper || !periodRows.length || !curRows) { renderMkToggles(); return; }
   const startIdx = rowIndex[periodRows[0][0]];
   if (startIdx === undefined) { renderMkToggles(); return; }
 
@@ -673,43 +674,18 @@ function applyMarkers() {
   mkCounts = counts;
   const n = flags.length;
   const dense = k => n >= 10 && counts[k] / n > 1 / 3;
+  const on = { upper: mkVisible.upper, vol: mkVisible.vol && !dense('vol'), amt: mkVisible.amt && !dense('amt') };
 
-  const width = document.getElementById('chartEl').clientWidth || 320;
-  const spacing = width / Math.max(1, n);   // 봉 하나가 차지하는 가로 픽셀
-  const drawUpper = mkVisible.upper && !dense('upper');
-  const drawVol = mkVisible.vol && !dense('vol');
-  const drawAmt = mkVisible.amt && !dense('amt');
-  let lastAbove = -1e9, lastBelow = -1e9;   // 마지막으로 글자를 붙인 위치(px)
-
-  const markers = [];
+  const volData = [];     // 거래량·거래대금 층 (아래)
+  const upperData = [];   // 상한가 층 (위에 한 번 더 덧칠)
   flags.forEach((f, j) => {
     const time = curRows[startIdx + j][0];
-    const x = j * spacing;
-
-    if (drawUpper && f.upper) {
-      const showText = x - lastAbove >= 40;
-      markers.push({ time, position: 'aboveBar', color: '#e03131', shape: 'arrowUp', text: showText ? '상한가' : '', size: 1 });
-      if (showText) lastAbove = x;
-    }
-
-    const parts = [];
-    if (drawVol && f.vol) parts.push('1천만');
-    if (drawAmt && f.amt) parts.push('500억');
-    if (!parts.length) return;
-    const label = parts.join('·');
-    const showText = x - lastBelow >= label.length * 10 + 10;
-    markers.push({
-      time,
-      position: 'belowBar',
-      color: f.amt && drawAmt ? '#e8590c' : '#1971c2',
-      shape: 'circle',
-      text: showText ? label : '',
-      size: 1,
-    });
-    if (showText) lastBelow = x;
+    if (on.vol && f.vol) volData.push({ time, value: 1, color: MK_DEFS[1].tint });
+    else if (on.amt && f.amt) volData.push({ time, value: 1, color: MK_DEFS[2].tint });
+    if (on.upper && f.upper) upperData.push({ time, value: 1, color: MK_DEFS[0].tint });
   });
-  markers.sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
-  series.candle.setMarkers(markers);
+  series.hlVol.setData(volData);
+  series.hlUpper.setData(upperData);
   renderMkToggles(counts);
 }
 
@@ -922,6 +898,17 @@ function buildChart() {
     localization: { locale: 'ko-KR', priceFormatter: p => p >= 1000 ? Math.round(p).toLocaleString('ko-KR') : p.toFixed(0) },
   }));
 
+  // 캔들보다 먼저 만들어 뒤(배경)에 깔리는 세로 하이라이트. 숨긴 가격축이 차트 높이를 꽉 채운다.
+  series.hlVol = addSeriesSafe(chart, 'addHistogramSeries', 'HistogramSeries', {
+    priceScaleId: 'hlVol', base: 0, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
+  });
+  series.hlUpper = addSeriesSafe(chart, 'addHistogramSeries', 'HistogramSeries', {
+    priceScaleId: 'hlUpper', base: 0, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
+  });
+  ['hlVol', 'hlUpper'].forEach(id => {
+    try { chart.priceScale(id).applyOptions({ visible: false, scaleMargins: { top: 0, bottom: 0 } }); } catch (e) {}
+  });
+
   series.candle = addSeriesSafe(chart, 'addCandlestickSeries', 'CandlestickSeries', {
     upColor: '#e03131', downColor: '#1971c2',
     borderUpColor: '#e03131', borderDownColor: '#1971c2',
@@ -1067,7 +1054,7 @@ function applyPeriod(period) {
     series[d.key].applyOptions({ visible: maVisible[d.key] });
   });
   renderMaToggles();
-  applyMarkers();
+  applyHighlights();
 
   chart.timeScale().fitContent();
   volChart.timeScale().fitContent();
@@ -1090,9 +1077,9 @@ function updateLegend(idx, withRange) {
     + `<span class="lg-dim">시 ${num(r[1])} · 고 ${num(r[2])} · 저 ${num(r[3])}</span>`
     + `<span class="lg-dim">거래량 ${num(r[5])}</span>`;
   const dfl = dayFlags(idx);
-  if (dfl.upper) html += '<span class="lg-tag" style="background:#fff5f5;color:#c92a2a">상한가</span>';
-  if (dfl.vol) html += '<span class="lg-tag" style="background:#e7f5ff;color:#1864ab">1,000만주+</span>';
-  if (dfl.amt) html += '<span class="lg-tag" style="background:#fff4e6;color:#d9480f">500억+</span>';
+  if (dfl.upper) html += '<span class="lg-tag" style="background:#fee2e2;color:#dc2626">상한가</span>';
+  if (dfl.vol) html += '<span class="lg-tag" style="background:#fef3c7;color:#b45309">1,000만주+</span>';
+  if (dfl.amt) html += '<span class="lg-tag" style="background:#dbeafe;color:#1d4ed8">500억+</span>';
   if (withRange && periodRows.length > 1) {
     const f = periodRows[0][4];
     const range = f ? (r[4] - f) / f * 100 : 0;

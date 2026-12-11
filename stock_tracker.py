@@ -7,6 +7,7 @@ import html
 import io
 import json
 import os
+import re
 import sys
 import time
 import xml.etree.ElementTree as ET
@@ -423,6 +424,249 @@ def update_histories(stocks, date_str):
     print(f"✓ 히스토리 {done}종목 처리 / 실패 {failed}종목")
 
 
+# ── 히스토리 지표: 과거 끼(상한가·천만주) · 이평선/바닥 상태 ──────────────────
+# 카드와 필터가 쓰는 값이라 data/{date}.json 의 각 종목에 같이 저장한다.
+UPPER_LIMIT_PCT = 29.5        # 상한가급으로 보는 일간 종가 등락률
+BIG_VOLUME_SHARES = 10_000_000  # '천만주' 터진 날로 보는 거래량
+
+
+def _ma(closes, n):
+    return round(sum(closes[-n:]) / n, 2) if len(closes) >= n else None
+
+
+def compute_history_metrics(rows, as_of=None):
+    """3년 일봉 → 그날 기준 지표.
+
+    rows: [[YYYY-MM-DD, 시, 고, 저, 종, 거래량], ...] (오래된 순)
+    as_of: 'YYYY-MM-DD' — 이 날짜까지만 쓴다(백필에서 미래 데이터가 새지 않게).
+
+    반환: hist_upper_cnt / hist_vol10m_cnt / ma_state / pos_3y (+ma5·ma20·ma60·ma120)
+
+    ma_state 판별 규칙(위에서부터 먼저 맞는 것 하나):
+      0) 데이터 2일 미만 → None
+      1) 바닥권      pos_3y ≤ 25 이고 (종가 ≥ MA20 또는 5·20·60 이격 ≤ 3%)
+      2) 이평선 수렴  5·20·60 이격 ≤ 3%  또는  20·60·120 이격 ≤ 5%
+      3) 정배열      MA5 > MA20 > MA60 (MA120 있으면 MA60 ≥ MA120)
+      4) 조정        pos_3y 30~85, 종가 ≤ MA20×1.02, MA20 > MA60, 종가 ≥ MA120×0.95
+      5) 추세 이탈   종가 < MA60 이고 (MA120 없거나 종가 < MA120)
+      6) 혼조        위 어디에도 해당 없음
+    (이격 = 묶인 이평선 중 최대·최소 차이 ÷ 기준선 × 100)
+    """
+    use = [r for r in (rows or []) if isinstance(r, list) and len(r) >= 6]
+    if as_of:
+        use = [r for r in use if str(r[0]) <= str(as_of)]
+    if len(use) < 2:
+        return None
+
+    closes = [float(r[4]) for r in use]
+    highs = [float(r[2]) for r in use]
+    lows = [float(r[3]) for r in use]
+    vols = [float(r[5]) for r in use]
+    close = closes[-1]
+
+    upper = 0
+    for prev, cur in zip(closes, closes[1:]):
+        if prev > 0 and (cur - prev) / prev * 100 >= UPPER_LIMIT_PCT:
+            upper += 1
+    big_vol = sum(1 for v in vols if v >= BIG_VOLUME_SHARES)
+
+    ma5, ma20, ma60, ma120 = (_ma(closes, 5), _ma(closes, 20), _ma(closes, 60), _ma(closes, 120))
+    hi, lo = max(highs), min(lows)
+    pos = round((close - lo) / (hi - lo) * 100, 1) if hi > lo else 0.0
+
+    def spread(*vals):
+        vals = [v for v in vals if v]
+        if len(vals) < 3:
+            return None
+        base = sum(vals) / len(vals)
+        return (max(vals) - min(vals)) / base * 100 if base else None
+
+    sm = spread(ma5, ma20, ma60)     # 단기·중기 묶음 이격
+    ml = spread(ma20, ma60, ma120)   # 중기·장기 묶음 이격
+    converge = (sm is not None and sm <= 3.0) or (ml is not None and ml <= 5.0)
+
+    if ma20 and pos <= 25 and (close >= ma20 or converge):
+        state = '바닥권'
+    elif converge:
+        state = '이평선 수렴'
+    elif ma5 and ma20 and ma60 and ma5 > ma20 > ma60 and (ma120 is None or ma60 >= ma120):
+        state = '정배열'
+    elif (ma20 and ma60 and 30 <= pos <= 85 and close <= ma20 * 1.02 and ma20 > ma60
+          and (ma120 is None or close >= ma120 * 0.95)):
+        state = '조정'
+    elif ma60 and close < ma60 and (ma120 is None or close < ma120):
+        state = '추세 이탈'
+    else:
+        state = '혼조'
+
+    return {
+        'hist_upper_cnt': int(upper),
+        'hist_vol10m_cnt': int(big_vol),
+        'ma_state': state,
+        'pos_3y': pos,
+        'ma5': ma5,
+        'ma20': ma20,
+        'ma60': ma60,
+        'ma120': ma120,
+    }
+
+
+def attach_history_metrics(stocks, date_str):
+    """각 종목의 data/history/{code}.json 을 읽어 date_str 기준 지표를 붙인다."""
+    as_of = datetime.strptime(str(date_str), '%Y%m%d').strftime('%Y-%m-%d')
+    filled = 0
+    for s in stocks or []:
+        data = _read_history(str(s['code']))
+        metrics = compute_history_metrics(data['rows'], as_of) if data else None
+        if not metrics:
+            for k in ('hist_upper_cnt', 'hist_vol10m_cnt', 'ma_state', 'pos_3y',
+                      'ma5', 'ma20', 'ma60', 'ma120'):
+                s.pop(k, None)
+            continue
+        s.update(metrics)
+        filled += 1
+    print(f"✓ 히스토리 지표 {filled}/{len(stocks or [])}종목 계산")
+    return filled
+
+
+# ── 오늘의 주도 테마 ────────────────────────────────────────────────────────
+# 한국 증시 주요 테마 사전 + 뉴스 제목의 공통 키워드를 함께 쓴다.
+# 테마는 2종목 이상이 겹치고 실제 거래대금이 붙은 것만 남긴다.
+THEME_KEYWORDS = [
+    ('로봇', ['로봇', '휴머노이드', '로보틱스', '협동로봇', '감속기', '액추에이터', '자동화기기']),
+    ('AI·인공지능', ['ai', '인공지능', '챗gpt', '생성형', 'llm', '데이터센터', 'gpu', '온디바이스']),
+    ('반도체·HBM', ['반도체', 'hbm', 'dram', '낸드', '파운드리', '메모리', '웨이퍼', 'cxl', 'fc-bga', '기판']),
+    ('보안·양자', ['보안', '양자내성암호', 'pqc', '해킹', '랜섬웨어', '제로트러스트', '양자암호']),
+    ('바이오·임상', ['임상', '바이오', '신약', 'fda', '항암', '제약', '비만', 'glp-1', '기술수출', '품목허가', '치료제']),
+    ('2차전지', ['2차전지', '이차전지', '배터리', '전고체', '양극재', '음극재', '리튬', 'ess']),
+    ('방산', ['방산', '방위산업', 'k방산', '무기', '미사일', '방사청', '전투기', '레이더', '탄약', '군수']),
+    ('원전·SMR', ['원전', 'smr', '원자력', '사용후핵연료']),
+    ('전력·전력설비', ['전력', '변압기', '송전', '전력망', '변전', '전선', '전력설비', '한전']),
+    ('조선', ['조선', '선박', 'lng선', '해양플랜트', '수주잔고', '크루즈']),
+    ('우주·항공', ['우주', '위성', '발사체', '누리호', '항공', '스페이스x']),
+    ('자율주행', ['자율주행', '로보택시', '전장', '모빌리티', 'adas']),
+    ('자동차', ['자동차', '현대차', '기아', '완성차']),
+    ('엔터·게임', ['엔터', '게임', 'k팝', '웹툰', '콘텐츠', '드라마', '영화', '아이돌', '공연']),
+    ('가상자산·스테이블코인', ['비트코인', '가상자산', '스테이블코인', '블록체인', '암호화폐', '디지털자산', '코인']),
+    ('정책·정치', ['정책', '국회', '법안', '규제', '대통령', '특별법', '예산', '관세', '정치', '공약']),
+    ('화장품·뷰티', ['화장품', '뷰티', 'k뷰티', '더마']),
+    ('건설·부동산', ['건설', '재건축', '부동산', 'pf', '분양', '주택']),
+    ('철강·원자재', ['철강', '구리', '니켈', '원자재', '광산', '희토류']),
+    ('태양광·신재생', ['태양광', '풍력', '수소', '신재생', '연료전지']),
+]
+
+def _theme_members(codes, by_code):
+    members = [by_code[c] for c in codes if c in by_code]
+    if not members:
+        return None
+    amount = sum(int(m.get('amount') or 0) for m in members)
+    avg = round(sum(float(m.get('change') or 0) for m in members) / len(members), 2)
+    leader = max(members, key=lambda m: (int(m.get('amount') or 0), float(m.get('change') or 0)))
+    return {
+        'name': '',
+        'count': len(members),
+        'amount': amount,
+        'avg_change': avg,
+        'leader_code': str(leader['code']),
+        'leader_name': str(leader['name']),
+        'codes': sorted(str(m['code']) for m in members),
+    }
+
+
+def _theme_label_from_title(title):
+    """'특징주, 삼현-로봇(산업용/협동로봇 등) 테마 상승세에…' → '로봇'.
+
+    증권 매체가 붙이는 '종목명-테마명 테마 상승세' 제목에서 테마명만 떼어낸다.
+    테마명이 없는 일반 기사 제목은 None.
+    """
+    t = str(title or '')
+    if '테마' not in t:
+        return None
+    head = t.split('테마')[0]
+    if '-' not in head:
+        return None
+    label = head.rsplit('-', 1)[1]
+    label = re.sub(r'\(.*?\)', '', label).strip()          # 괄호 안 부연 제거
+    label = label.replace('_주요종목', '').replace('_', ' ').strip()
+    label = re.sub(r'^\d{4}\s*(상반기|하반기)\s*', '', label)  # '2026 하반기 신규상장'
+    if not (2 <= len(label) <= 20):
+        return None
+    return label
+
+
+def _theme_labels(titles_by_code):
+    """종목별 제목들에서 테마명을 뽑아 {테마명: [종목코드, ...]} 로 묶는다.
+
+    대소문자만 다른 같은 테마(HBM/hbm)는 처음 나온 표기를 이름으로 쓴다.
+    """
+    out, display = {}, {}
+    for code, titles in titles_by_code.items():
+        for title in titles:
+            label = _theme_label_from_title(title)
+            if not label:
+                continue
+            key = label.lower()
+            display.setdefault(key, label)
+            out.setdefault(key, set()).add(code)
+    return {display[k]: v for k, v in out.items()}
+
+
+def extract_themes(stocks, limit=5, min_count=2, min_amount=700):
+    """당일 종목들의 뉴스 제목·거래대금·등락률로 주도 테마 Top N을 뽑는다.
+
+    - 사전 테마(로봇·AI·반도체 등)와 뉴스 공통 키워드를 모두 후보로 만든다.
+    - 2종목 이상 + 합산 거래대금 min_amount억 이상만 남긴다.
+    - 비슷한 종목 묶음이 겹치면(자카드 0.5 이상) 거래대금이 큰 쪽만 남긴다.
+    - 합산 거래대금 순으로 정렬해 상위 limit 개를 돌려준다.
+    """
+    if not stocks:
+        return []
+    by_code = {str(s['code']): s for s in stocks}
+    titles = {code: [(n.get('title') or '') for n in (s.get('news') or [])]
+              for code, s in by_code.items()}
+    texts = {code: ' '.join(t).lower() for code, t in titles.items()}
+
+    raw = []
+    for name, kws in THEME_KEYWORDS:
+        codes = [c for c, t in texts.items() if t and any(k in t for k in kws)]
+        if len(codes) >= min_count:
+            raw.append((0, name, codes))  # 0 = 사전 테마(동점이면 우선)
+    for label, code_set in _theme_labels(titles).items():
+        if len(code_set) >= min_count:
+            raw.append((1, label, list(code_set)))   # 1 = 기사 제목에서 뽑은 테마명
+
+    candidates = []
+    for kind, name, codes in raw:
+        obj = _theme_members(codes, by_code)
+        if not obj or obj['count'] < min_count or obj['amount'] < min_amount:
+            continue
+        obj['name'] = name
+        obj['_codes'] = set(obj['codes'])
+        obj['_kind'] = kind
+        candidates.append(obj)
+
+    # 거래대금 큰 순서로 보며, 이미 뽑힌 테마와 종목이 절반 이상 겹치면 버린다.
+    candidates.sort(key=lambda o: (o['amount'], o['count'], -o['_kind']), reverse=True)
+    picked = []
+    for obj in candidates:
+        dup = False
+        for kept in picked:
+            inter = len(obj['_codes'] & kept['_codes'])
+            union = len(obj['_codes'] | kept['_codes'])
+            if union and inter / union >= 0.5:
+                dup = True
+                break
+        if not dup:
+            picked.append(obj)
+        if len(picked) >= limit:
+            break
+
+    for obj in picked:
+        obj.pop('_codes', None)
+        obj.pop('_kind', None)
+    return picked
+
+
 def run(date_str=None, push=True):
     print("종목 목록 불러오는 중...")
     listing, date = load_listing('KRX', prefer_date=date_str)
@@ -480,11 +724,24 @@ def run(date_str=None, push=True):
             'news': news
         })
 
+    # 차트용 3년 일봉 (data/history/{code}.json, index.json)
+    update_histories(stocks, date)
+
+    # 히스토리 기반 지표(과거 상한가·천만주, 이평선/바닥 상태)를 종목에 붙인다.
+    attach_history_metrics(stocks, date)
+
+    # 오늘 돈이 몰린 주도 테마 (뉴스 제목 + 거래대금·등락률)
+    themes = extract_themes(stocks)
+    if themes:
+        print("✓ 주도 테마: " + ' / '.join(f"{t['name']} {t['count']}종목 {t['amount']:,}억" for t in themes))
+    else:
+        print("주도 테마 없음(2종목 이상 겹치는 테마가 없음)")
+
     # JSON 저장
     os.makedirs('data', exist_ok=True)
     json_path = f'data/{date}.json'
     with open(json_path, 'w', encoding='utf-8') as f:
-        json.dump({'date': date, 'stocks': stocks}, f, ensure_ascii=False)
+        json.dump({'date': date, 'stocks': stocks, 'themes': themes}, f, ensure_ascii=False)
     print(f"✓ {json_path} 저장 완료 ({len(stocks)}개 종목)")
 
     # 날짜 목록 업데이트
@@ -513,9 +770,6 @@ def run(date_str=None, push=True):
     with open(dates_path, 'w', encoding='utf-8') as f:
         json.dump(dates, f)
     print(f"✓ dates.json 업데이트 완료 ({len(dates)}개 날짜)")
-
-    # 차트용 3년 일봉 (data/history/{code}.json, index.json)
-    update_histories(stocks, date)
 
     if empty_news:
         print(f"⚠️ 뉴스 0건 종목: {empty_news}개 / {len(stocks)}개")

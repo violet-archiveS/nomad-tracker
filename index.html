@@ -58,6 +58,21 @@
   .b-green { background: #ebfbee; color: #2b8a3e; }
   .b-gray { background: #f1f3f5; color: #868e96; }
   .b-hot { background: #fff4e6; color: #d9480f; }
+  .b-purple { background: #f3f0ff; color: #6741d9; }
+
+  /* 오늘의 주도 테마 */
+  .theme-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+  .theme-title { font-size: 14px; font-weight: 700; }
+  .theme-note { font-size: 10px; color: #adb5bd; }
+  .theme-chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .theme-chips::-webkit-scrollbar { display: none; }
+  .theme-chip { flex: 0 0 auto; min-width: 128px; background: #fff; border: 1px solid #e9ecef; border-radius: 12px; padding: 9px 12px; text-align: left; font-family: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .theme-chip:active { opacity: .75; }
+  .theme-chip.on { border-color: #ff922b; background: #fff4e6; box-shadow: 0 0 0 1px #ff922b inset; }
+  .tc-name { display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 700; color: #1a1a1a; white-space: nowrap; }
+  .tc-count { font-size: 10px; font-weight: 600; color: #d9480f; background: #fff; border-radius: 8px; padding: 1px 5px; }
+  .tc-sub { display: block; font-size: 10px; color: #868e96; margin-top: 3px; white-space: nowrap; }
+  .theme-chip.on .tc-sub { color: #a2440a; }
   .news-box { display: block; background: #f1f3f5; border-radius: 8px; margin-top: 8px; padding: 8px; }
   .news-item { font-size: 13px; margin-bottom: 6px; line-height: 1.4; }
   .news-item:last-child { margin-bottom: 0; }
@@ -131,6 +146,14 @@
   <div class="mc"><div class="mc-label">거래대금 급등</div><div class="mc-val" id="mAmt">—</div><div class="mc-sub">500억 이상</div></div>
 </div>
 
+<div class="section" id="themeSection" style="display:none;">
+  <div class="theme-head">
+    <span class="theme-title">🔥 오늘의 주도 테마</span>
+    <span class="theme-note" id="themeNote">테마를 누르면 그 종목만</span>
+  </div>
+  <div class="theme-chips" id="themeChips"></div>
+</div>
+
 <div class="section">
   <div class="filter-row">
     <span class="filter-label">시가총액 최소</span>
@@ -153,6 +176,17 @@
     <button class="pill" data-f="upper" onclick="toggleFilter('upper')">상한가</button>
     <button class="pill" data-f="vol" onclick="toggleFilter('vol')">거래량</button>
     <button class="pill" data-f="amt" onclick="toggleFilter('amt')">거래대금</button>
+  </div>
+</div>
+
+<div class="section">
+  <div class="filter-label" style="margin-bottom:6px;">과거 끼 · 이평선/바닥</div>
+  <div class="pill-group" id="histFilter">
+    <button class="pill" data-f="hist_upper" onclick="toggleFilter('hist_upper')">3년 상한가</button>
+    <button class="pill" data-f="hist_vol" onclick="toggleFilter('hist_vol')">3년 천만주</button>
+    <button class="pill" data-f="ma_converge" onclick="toggleFilter('ma_converge')">이평선 수렴</button>
+    <button class="pill" data-f="ma_bottom" onclick="toggleFilter('ma_bottom')">바닥권</button>
+    <button class="pill" data-f="ma_adjust" onclick="toggleFilter('ma_adjust')">조정</button>
   </div>
 </div>
 
@@ -220,6 +254,8 @@ let sortKey = 'change';
 let query = '';
 let recency = {};                // code -> 최근 N거래일 등장 횟수
 let recencyDates = [];
+let themes = [];                 // 오늘의 주도 테마 (data/{date}.json 의 themes)
+let activeTheme = null;          // 지금 켜 둔 테마 이름 (없으면 null)
 const dayCache = new Map();      // date -> [code, ...]
 
 const SORTERS = {
@@ -263,6 +299,9 @@ async function loadDate(date) {
     if (!res.ok) throw new Error('day');
     const json = await res.json();
     allStocks = json.stocks || [];
+    themes = json.themes || [];
+    activeTheme = null;
+    renderThemes();
     render();
     loadRecency(date);
   } catch {
@@ -325,7 +364,7 @@ function toggleFilter(f) {
 }
 
 function syncFilterPills() {
-  document.querySelectorAll('#tabFilter .pill').forEach(b => {
+  document.querySelectorAll('#tabFilter .pill, #histFilter .pill').forEach(b => {
     const f = b.dataset.f;
     const on = f === 'all' ? activeFilters.size === 0 : activeFilters.has(f);
     b.classList.toggle('on', on);
@@ -374,10 +413,55 @@ function getFiltered() {
     d = d.filter(s =>
       (!activeFilters.has('upper') || s.change >= 29.5) &&
       (!activeFilters.has('vol') || s.volume >= 1000) &&
-      (!activeFilters.has('amt') || s.amount >= 500)
+      (!activeFilters.has('amt') || s.amount >= 500) &&
+      (!activeFilters.has('hist_upper') || (Number(s.hist_upper_cnt) || 0) >= 1) &&
+      (!activeFilters.has('hist_vol') || (Number(s.hist_vol10m_cnt) || 0) >= 1) &&
+      (!activeFilters.has('ma_converge') || s.ma_state === '이평선 수렴') &&
+      (!activeFilters.has('ma_bottom') || s.ma_state === '바닥권') &&
+      (!activeFilters.has('ma_adjust') || s.ma_state === '조정')
     );
   }
+  if (activeTheme) {
+    const t = themes.find(x => x.name === activeTheme);
+    if (t) {
+      const only = new Set((t.codes || []).map(String));
+      d = d.filter(s => only.has(String(s.code)));
+    }
+  }
   return d.sort(SORTERS[sortKey] || SORTERS.change);
+}
+
+/* ── 오늘의 주도 테마 ────────────────────────────────────────────────── */
+function themeAmount(v) {
+  const n = Number(v) || 0;
+  return n >= 10000 ? (n / 10000).toFixed(1).replace(/\.0$/, '') + '조' : n.toLocaleString() + '억';
+}
+
+function renderThemes() {
+  const sec = document.getElementById('themeSection');
+  const box = document.getElementById('themeChips');
+  if (!themes.length) {
+    sec.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+  sec.style.display = '';
+  document.getElementById('themeNote').textContent = activeTheme
+    ? '다시 누르면 해제'
+    : '테마를 누르면 그 종목만';
+  box.innerHTML = themes.map(t => {
+    const on = activeTheme === t.name;
+    return `<button class="theme-chip${on ? ' on' : ''}" data-theme="${esc(t.name)}" onclick="setTheme(this.dataset.theme)" aria-pressed="${on ? 'true' : 'false'}">
+      <span class="tc-name">${esc(t.name)} <span class="tc-count">${t.count}</span></span>
+      <span class="tc-sub">대장 ${esc(t.leader_name)} · ${themeAmount(t.amount)}</span>
+    </button>`;
+  }).join('');
+}
+
+function setTheme(name) {
+  activeTheme = activeTheme === name ? null : name;
+  renderThemes();
+  render();
 }
 
 /* ── 렌더 ─────────────────────────────────────────────────────────────── */
@@ -391,9 +475,11 @@ function render() {
   document.getElementById('listCount').textContent = `${data.length} / ${base.length}종목`;
 
   if (!data.length) {
-    const emptyMsg = activeFilters.size > 1
-      ? '선택한 조건을 모두 만족하는 종목이 없어.'
-      : '해당 조건의 종목이 없어.';
+    const emptyMsg = activeTheme
+      ? `'${esc(activeTheme)}' 테마에서 조건을 만족하는 종목이 없어.`
+      : activeFilters.size > 1
+        ? '선택한 조건을 모두 만족하는 종목이 없어.'
+        : '해당 조건의 종목이 없어.';
     document.getElementById('stockList').innerHTML = `<div class="empty">${emptyMsg}</div>`;
     return;
   }
@@ -412,6 +498,11 @@ function render() {
     if (chg >= 29.5) badges += '<span class="badge b-red">상한가</span>';
     if (s.volume >= 1000) badges += '<span class="badge b-blue">거래량</span>';
     if (s.amount >= 500) badges += '<span class="badge b-green">거래대금</span>';
+    if (Number(s.hist_upper_cnt) > 0) badges += `<span class="badge b-red" title="최근 3년 일간 +29.5% 이상 기록">3년 상한가 ${s.hist_upper_cnt}회</span>`;
+    if (Number(s.hist_vol10m_cnt) > 0) badges += `<span class="badge b-blue" title="최근 3년 거래량 1,000만 주 이상 기록">3년 천만주 ${s.hist_vol10m_cnt}회</span>`;
+    const MA_CLS = { '이평선 수렴': 'b-hot', '바닥권': 'b-green', '조정': 'b-blue', '정배열': 'b-red', '추세 이탈': 'b-gray' };
+    if (s.ma_state && MA_CLS[s.ma_state]) badges += `<span class="badge ${MA_CLS[s.ma_state]}" title="5·20·60·120일 이동평균선 기준">${esc(s.ma_state)}</span>`;
+    if (s.pos_3y !== undefined && s.pos_3y !== null) badges += `<span class="badge b-purple" title="3년 최고가~최저가 중 현재가 위치">3년 위치 ${Math.round(Number(s.pos_3y))}%</span>`;
 
     const hasNews = s.news && s.news.length > 0;
     const newsHtml = `
@@ -447,8 +538,9 @@ function render() {
 /* ── CSV ──────────────────────────────────────────────────────────────── */
 function downloadCSV() {
   const data = getFiltered();
-  const rows = [['종목코드', '종목명', '시장', '현재가', '등락률(%)', '거래량(만주)', '거래대금(억)', '시가총액(억)', `최근${recencyDates.length}거래일등장`]];
-  data.forEach(s => rows.push([s.code, s.name, s.market, s.price, s.change, s.volume, s.amount, s.mktcap, recency[s.code] || 0]));
+  const rows = [['종목코드', '종목명', '시장', '현재가', '등락률(%)', '거래량(만주)', '거래대금(억)', '시가총액(억)', `최근${recencyDates.length}거래일등장`, '3년상한가(회)', '3년천만주(회)', '이평선상태', '3년위치(%)']];
+  data.forEach(s => rows.push([s.code, s.name, s.market, s.price, s.change, s.volume, s.amount, s.mktcap, recency[s.code] || 0,
+    s.hist_upper_cnt ?? '', s.hist_vol10m_cnt ?? '', s.ma_state ?? '', s.pos_3y ?? '']));
   const csv = rows.map(r => r.join(',')).join('\n');
   const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);

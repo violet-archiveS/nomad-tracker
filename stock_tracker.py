@@ -3,10 +3,10 @@ import pandas as pd
 import requests
 from bs4 import BeautifulSoup
 from datetime import datetime, timedelta
+import io
 import json
 import os
 import sys
-import time
 import holidays
 
 def get_trading_day(date_str=None):
@@ -65,23 +65,59 @@ def get_news(name):
         print(f"뉴스 검색 오류 ({name}): {e}")
         return []
 
-def fetch_listing(market, retries=3, wait=60):
-    """FDR 종목 목록 조회.
-    FDR은 KRX 기준일(max_work_dt)의 캐시 CSV가 아직 없으면 404를 내므로 잠시 기다렸다 재시도."""
-    last_err = None
-    for attempt in range(1, retries + 1):
-        try:
-            listing = fdr.StockListing(market)
-            if listing is None or len(listing) == 0:
-                raise ValueError(f"{market} 종목 목록이 비어 있습니다")
-            return listing
-        except Exception as e:
-            last_err = e
-            print(f"  {market} 목록 조회 실패 ({type(e).__name__}: {e})")
-            if attempt < retries:
-                print(f"  {wait}초 후 재시도 ({attempt}/{retries - 1})")
-                time.sleep(wait)
-    raise RuntimeError(f"{market} 종목 목록을 불러오지 못했습니다: {last_err}") from last_err
+CACHE_URL = 'https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/refs/heads/master/data/listing/krx/{}.csv'
+MARKET_IDS = {'KRX': 'ALL', 'KOSPI': 'STK', 'KOSDAQ': 'KSQ', 'KONEX': 'KNX'}
+
+
+def _read_krx_cache(day):
+    """KRX 캐시 CSV(전체 시장) 하나를 읽는다. 그 날짜 파일이 아직 없으면 None."""
+    try:
+        res = requests.get(CACHE_URL.format(day.strftime('%Y-%m-%d')), timeout=30)
+    except requests.RequestException as e:
+        print(f"  캐시 조회 실패 ({type(e).__name__}: {e})")
+        return None
+    if res.status_code == 404:
+        return None
+    res.raise_for_status()
+    df = pd.read_csv(io.StringIO(res.text),
+                     dtype={'Code': str, 'Dept': str, 'ChangeCode': str, 'MarketId': str})
+    df = df.drop(columns=[c for c in df.columns if str(c).startswith('Unnamed')], errors='ignore')
+    if len(df) == 0 or 'Code' not in df.columns:
+        return None
+    return df
+
+
+def load_listing(market='KRX', prefer_date=None, lookback=10):
+    """종목 목록과 '그 데이터의 실제 기준일'을 함께 돌려준다.
+
+    KRX 일별 캐시 CSV는 장 종료 후에 올라오기 때문에, 장중이나 캐시가 아직 없을 때는
+    바로 404가 난다. 그래서 (1) prefer_date가 있으면 그 날짜부터, 없으면 한국 시간 오늘부터
+    거슬러 올라가며 실제로 있는 가장 최근 파일을 쓰고, (2) 라벨도 파일 날짜를 그대로 쓴다
+    (오늘 날짜로 잘못 적히는 일을 막는다).
+    """
+    market_id = MARKET_IDS.get(market, 'ALL')
+    if prefer_date:
+        cursor = datetime.strptime(prefer_date, '%Y%m%d')
+    else:
+        kst_now = datetime.utcnow() + timedelta(hours=9)
+        cursor = datetime(kst_now.year, kst_now.month, kst_now.day)
+
+    for _ in range(lookback):
+        if cursor.weekday() < 5:
+            raw = _read_krx_cache(cursor)
+            if raw is not None:
+                df = raw if market_id == 'ALL' else raw[raw['MarketId'] == market_id].reset_index(drop=True)
+                if len(df):
+                    print(f"  KRX 캐시 {cursor.strftime('%Y-%m-%d')} 사용 ({market} {len(df)}종목)")
+                    return df, cursor.strftime('%Y%m%d')
+        cursor -= timedelta(days=1)
+
+    # 캐시 CSV 위치가 바뀐 경우를 위한 마지막 수단: FDR 라이브러리에 직접 요청
+    print("  최근 KRX 캐시 파일을 찾지 못했습니다 → FinanceDataReader로 직접 조회")
+    df = fdr.StockListing(market)
+    if df is None or len(df) == 0:
+        raise RuntimeError(f"{market} 종목 목록을 불러오지 못했습니다")
+    return df, get_trading_day(prefer_date)
 
 
 def prepare_listing(kospi, kosdaq):
@@ -123,15 +159,16 @@ def prepare_listing(kospi, kosdaq):
 
 
 def run(date_str=None):
-    date = get_trading_day(date_str)
-    print(f"거래일: {date}")
+    print("종목 목록 불러오는 중...")
+    listing, date = load_listing('KRX', prefer_date=date_str)
+    print(f"데이터 기준일: {date}")
 
-    print("코스피 불러오는 중...")
-    kospi = fetch_listing('KOSPI')
+    if 'MarketId' not in listing.columns:
+        raise KeyError(f"MarketId 컬럼이 없습니다 / 실제 컬럼: {list(listing.columns)}")
+
+    kospi = listing[listing['MarketId'] == 'STK'].copy()
     kospi['Market'] = 'KOSPI'
-
-    print("코스닥 불러오는 중...")
-    kosdaq = fetch_listing('KOSDAQ')
+    kosdaq = listing[listing['MarketId'] == 'KSQ'].copy()
     kosdaq['Market'] = 'KOSDAQ'
 
     df = prepare_listing(kospi, kosdaq)
@@ -190,18 +227,23 @@ def run(date_str=None):
         dates = []
     if date not in dates:
         dates.append(date)
-        dates.sort(reverse=True)
+
+    # 최신 데이터를 받은 경우에만, 데이터 날짜와 다른 '오늘' 파일(라벨이 틀린 파일)을 정리한다.
+    # 날짜를 지정해 백필할 때는 오늘 파일을 건드리지 않는다.
+    if not date_str:
+        kst_today = (datetime.utcnow() + timedelta(hours=9)).strftime('%Y%m%d')
+        if kst_today != date:
+            wrong_path = f'data/{kst_today}.json'
+            if os.path.exists(wrong_path):
+                os.remove(wrong_path)
+                print(f"✓ 날짜 라벨이 틀린 파일 {wrong_path} 삭제")
+                if kst_today in dates:
+                    dates.remove(kst_today)
+
+    dates.sort(reverse=True)
     with open(dates_path, 'w', encoding='utf-8') as f:
         json.dump(dates, f)
-    print(f"✓ dates.json 업데이트 완료")
-
-    # 잘못된 날짜 파일 정리
-    wrong_date = datetime.today().strftime('%Y%m%d')
-    if wrong_date != date:
-        wrong_path = f'data/{wrong_date}.json'
-        if os.path.exists(wrong_path):
-            os.remove(wrong_path)
-            print(f"✓ 잘못된 날짜 파일 {wrong_path} 삭제")
+    print(f"✓ dates.json 업데이트 완료 ({len(dates)}개 날짜)")
 
     # GitHub push
     os.system('git add .')

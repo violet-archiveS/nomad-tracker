@@ -654,6 +654,7 @@ function chartBaseOptions(w, h) {
 
 let rangeSyncing = false;
 let crossSyncing = false;
+const pointerIn = { candle: false, vol: false };
 
 function buildChart() {
   const el = document.getElementById('chartEl');
@@ -709,28 +710,29 @@ function buildChart() {
   bind(chart, volChart);
   bind(volChart, chart);
 
-  // 크로스헤어 동기화 + 범례
-  // 포인터가 차트 위에 있을 때(param.point)만 크로스헤어를 맞춘다.
-  // setCrosshairPosition으로 생기는 이벤트에는 point가 없어서, 그걸로 다시
-  // 맞추면 엉뚱한 시점에 크로스헤어가 남는 일이 생긴다.
+  // 범례는 포인터가 실제로 차트 위를 지날 때만 바뀐다.
+  // 차트가 새로 그려질 때 라이브러리가 엉뚱한 시점(첫 봉)으로 크로스헤어를
+  // 잡아 이벤트를 보내는 경우가 있어서, 포인터가 차트 안에 있는지 우리가 따로 본다.
+  pointerIn.candle = false;
+  pointerIn.vol = false;
+  const watchPointer = (node, key) => {
+    node.addEventListener('pointerenter', () => { pointerIn[key] = true; });
+    node.addEventListener('pointermove', () => { pointerIn[key] = true; });
+    node.addEventListener('pointerleave', () => { pointerIn[key] = false; });
+    node.addEventListener('pointercancel', () => { pointerIn[key] = false; });
+  };
+  watchPointer(el, 'candle');
+  watchPointer(vel, 'vol');
+
   const onMove = (param) => {
-    if (!param || !param.time || !param.point) {
-      if (!crossSyncing) updateLegend(curRows ? curRows.length - 1 : -1);
+    if (!param || !param.time || !param.point || !(pointerIn.candle || pointerIn.vol)) {
+      updateLegend(curRows ? curRows.length - 1 : -1);
       return;
     }
     const t = typeof param.time === 'string' ? param.time
       : (param.time.year ? `${param.time.year}-${String(param.time.month).padStart(2, '0')}-${String(param.time.day).padStart(2, '0')}` : null);
     if (!t || rowIndex[t] === undefined) return;
-    const idx = rowIndex[t];
-    updateLegend(idx);
-    if (crossSyncing) return;
-    crossSyncing = true;
-    try {
-      const r = curRows[idx];
-      chart.setCrosshairPosition(r[4], t, series.candle);
-      volChart.setCrosshairPosition(r[5], t, volSeries);
-    } catch (e) {}
-    crossSyncing = false;
+    updateLegend(rowIndex[t]);
   };
   chart.subscribeCrosshairMove(onMove);
   volChart.subscribeCrosshairMove(onMove);

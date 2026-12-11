@@ -649,6 +649,16 @@ MATERIAL_STOPWORDS = (
     '순매수', '순매도', '시황', '코스피', '코스닥', '테마', '관련주', '종목', '투자',
 )
 
+# 재료가 기사 제목에 있어도, 그 기사가 '주가가 움직인 까닭'인지 보는 단서.
+# 기업 홍보성 기사(사내 행사·복지·프로그램 운영 등)를 걸러내기 위해 제목에 이 말이 있어야 인정한다.
+MATERIAL_CONTEXT_WORDS = (
+    '급등', '급락', '상승', '하락', '강세', '약세', '수주', '계약', '공급', '납품', '실적',
+    '전망', '목표가', '매수', '매도', '상한가', '하한가', '신고가', '최고가', '수혜', '기대',
+    '호재', '악재', '랠리', '돌파', '폭등', '폭락', '반등', '순매수', '순매도', '임상', '승인',
+    '허가', '유상증자', '합병', '인수', '개발 완료', '출시', '증설', '선정', '수출', '진출',
+    '협력', '양산', '생산', '올라', '오른', '뛰', '확보', '↑', '↓',
+)
+
 _VARIANT_RE_CACHE = {}
 
 
@@ -662,6 +672,12 @@ def _variant_re(v):
         pattern = re.compile(re.escape(v))
     _VARIANT_RE_CACHE[v] = pattern
     return pattern
+
+
+def _material_context_ok(title):
+    """분출일 기사가 실제로 '주가 재료'인지 — 홍보성 기사 제목을 걸러낸다."""
+    t = str(title or '')
+    return any(w in t for w in MATERIAL_CONTEXT_WORDS)
 
 
 def _material_hits(text, only=None):
@@ -1021,6 +1037,8 @@ def attach_same_material_events(stocks, date_str, cache_path=EVENT_NEWS_CACHE,
 
             best, best_hits = None, []
             for it in items:
+                if not _material_context_ok(it['title']):
+                    continue  # 사내 행사·프로그램 같은 홍보성 기사는 재료 근거로 안 쓴다
                 hits = _material_hits(it['title'], only=set(materials))
                 if hits and len(hits) > len(best_hits):
                     best, best_hits = it, hits

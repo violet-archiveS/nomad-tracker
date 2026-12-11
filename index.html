@@ -275,7 +275,7 @@
       <div id="chartEl" class="chart-canvas"></div>
       <div id="volEl" class="vol-canvas"></div>
       <div class="ma-toggles" id="maToggles"></div>
-      <div class="chart-note">일봉 · 이동평균선은 종가 기준 · 거래량은 하단 막대<br>배경 기둥: 빨강=상한가(전일 종가 대비 +29.5% 이상) · 노랑=거래량 1,000만주 이상 · 파랑=거래대금 500억원 이상(종가×거래량)<br>기간의 3분의 1 넘게 해당하는 조건은 배경이 통째로 칠해져 생략해요(칩 숫자 참고).</div>
+      <div class="chart-note">일봉 · 이동평균선은 종가 기준 · 거래량은 하단 막대<br>배경 기둥: 빨강=상한가(전일 종가 대비 +29.5%↑) · 노랑=거래량 1,000만주↑ · 파랑=거래대금 500억원↑(종가×거래량)<br>날짜의 1/3 넘게 해당하는 조건은 배경이 덮여 24/24처럼 일수로만 보여줘요.</div>
     </div>
     <div id="chartMsg" class="chart-msg"></div>
   </div>
@@ -626,6 +626,8 @@ const MK_UPPER_PCT = 29.5;
 const MK_VOL_MIN = 10000000;
 const MK_AMT_MIN = 50000000000;
 let mkCounts = null;
+let mkTotal = 0;                    // 지금 보고 있는 기간의 날짜 수
+let mkDense = { upper: false, vol: false, amt: false };
 
 /* 그날(curRows[idx])이 어느 조건에 해당하는지. 전일 종가가 없으면 상한가는 판정하지 않는다. */
 function dayFlags(idx) {
@@ -642,10 +644,15 @@ function dayFlags(idx) {
 function renderMkToggles(counts) {
   if (counts) mkCounts = counts;
   const c = mkCounts || { upper: 0, vol: 0, amt: 0 };
-  document.getElementById('mkToggles').innerHTML = MK_DEFS.map(d =>
-    `<button class="mk-btn ${mkVisible[d.key] ? 'on' : ''}" onclick="toggleMarker('${d.key}')" aria-pressed="${mkVisible[d.key] ? 'true' : 'false'}" title="${d.label} 하이라이트 켜기/끄기 — ${d.desc}">
-       <span class="mk-dot" style="background:${d.color}"></span>${d.label}<span class="mk-cnt">${c[d.key] || 0}</span>
-     </button>`).join('');
+  // 그 기간 날짜의 1/3 넘게 해당해 배경을 칠하지 않는 조건은 "24/24"처럼 일수로 보여준다.
+  document.getElementById('mkToggles').innerHTML = MK_DEFS.map(d => {
+    const n = c[d.key] || 0;
+    const cnt = mkDense[d.key] && mkTotal ? `${n}/${mkTotal}` : `${n}`;
+    const note = mkDense[d.key] && mkTotal ? ` — 기간 ${mkTotal}일 중 ${n}일이라 배경이 통째로 칠해져 생략` : '';
+    return `<button class="mk-btn ${mkVisible[d.key] ? 'on' : ''}" onclick="toggleMarker('${d.key}')" aria-pressed="${mkVisible[d.key] ? 'true' : 'false'}" title="${d.label} 하이라이트 켜기/끄기 — ${d.desc}${note}">
+       <span class="mk-dot" style="background:${d.color}"></span>${d.label}<span class="mk-cnt">${cnt}</span>
+     </button>`;
+  }).join('');
 }
 
 function toggleMarker(key) {
@@ -674,7 +681,9 @@ function applyHighlights() {
   mkCounts = counts;
   const n = flags.length;
   const dense = k => n >= 10 && counts[k] / n > 1 / 3;
-  const on = { upper: mkVisible.upper, vol: mkVisible.vol && !dense('vol'), amt: mkVisible.amt && !dense('amt') };
+  mkTotal = n;
+  mkDense = { upper: dense('upper'), vol: dense('vol'), amt: dense('amt') };
+  const on = { upper: mkVisible.upper, vol: mkVisible.vol && !mkDense.vol, amt: mkVisible.amt && !mkDense.amt };
 
   const volData = [];     // 거래량·거래대금 층 (아래)
   const upperData = [];   // 상한가 층 (위에 한 번 더 덧칠)
@@ -731,6 +740,8 @@ function destroyCharts() {
   volSeries = null;
   periodRows = [];
   mkCounts = null;
+  mkTotal = 0;
+  mkDense = { upper: false, vol: false, amt: false };
   if (document.getElementById('mkToggles')) renderMkToggles();
 }
 

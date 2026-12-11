@@ -3,10 +3,14 @@ import pandas as pd
 import requests
 from bs4 import BeautifulSoup
 from datetime import datetime, timedelta
+import html
 import io
 import json
 import os
 import sys
+import time
+import xml.etree.ElementTree as ET
+from urllib.parse import quote
 import holidays
 
 def get_trading_day(date_str=None):
@@ -23,47 +27,144 @@ def get_trading_day(date_str=None):
     
     return d.strftime('%Y%m%d')
 
-def get_news(name):
-    try:
-        from urllib.parse import quote
-        # 1. 검색어에서 큰따옴표를 제거하여 검색 범위를 유연하게 설정
-        query = f'{name} 특징주'
-        
-        # 2. tbs=qdr:d7 파라미터를 추가하여 정확히 최근 '일주일' 데이터만 요청
-        url = f'https://news.google.com/search?q={quote(query)}&hl=ko&gl=KR&ceid=KR:ko&tbs=qdr:d7'
-        
-        headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        }
-        res = requests.get(url, headers=headers, timeout=10)
-        soup = BeautifulSoup(res.text, 'html.parser')
+# ── 뉴스 수집 ─────────────────────────────────────────────────────────────
+# 2026-09-07부터 구글 뉴스 검색 HTML(news.google.com/search)이 자동 요청을
+# HTTP 429 + 캡차로 막아 news가 전부 비었다. 그래서 검색 페이지 대신
+# (1) 다음 뉴스 검색 → (2) 구글 뉴스 RSS → (3) 빙 뉴스 RSS 순으로 시도한다.
+# RSS는 검색 HTML과 달리 봇 차단이 없고, 날짜 범위(after:/before:) 질의도 된다.
+NEWS_LIMIT = 3
+NEWS_HEADERS = {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+    'Accept-Language': 'ko-KR,ko;q=0.9,en;q=0.8',
+}
 
-        news_items = []
-        visited_urls = set()
-        
-        # 3. 보강된 뉴스 추출 셀렉터 (구글 뉴스의 다양한 구조 대응)
-        selectors = ['a[jsname="wQEwvb"]', 'article a[href]', 'h3 a', 'main a']
-        
-        for selector in selectors:
-            for item in soup.select(selector):
-                title = item.get_text().strip()
-                href = item.get('href', '')
-                
-                # 4. 제목에 종목명이 포함되어 있는지 검증 (정확도 향상)
-                if title and len(title) > 5 and name in title:
-                    full_url = href if href.startswith('http') else f'https://news.google.com{href[1:] if href.startswith(".") else href}'
-                    
-                    if full_url not in visited_urls:
-                        news_items.append({'title': title[:80], 'url': full_url})
-                        visited_urls.add(full_url)
-                
-                if len(news_items) >= 3: break
-            if len(news_items) >= 3: break
-            
-        return news_items
-    except Exception as e:
-        print(f"뉴스 검색 오류 ({name}): {e}")
+
+def _news_query(name, date_str=None):
+    """기본은 최근 7일 '특징주' 검색. 날짜를 지정하면 그 거래일 전후로 범위를 좁힌다.
+
+    날짜 범위 검색에서는 '특징주'를 붙이면 구글 색인이 거의 결과를 못 주기 때문에
+    종목명만 넣고 받은 뒤 제목으로 걸러낸다(get_news의 랭킹).
+    """
+    if date_str:
+        d = datetime.strptime(date_str, '%Y%m%d')
+        after = d.strftime('%Y-%m-%d')
+        before = (d + timedelta(days=4)).strftime('%Y-%m-%d')
+        return f'{name} after:{after} before:{before}'
+    return f'{name} 특징주 when:7d'
+
+
+# 종목명이 들어가도 주식 기사가 아닌 제목(구단·연예 등)은 버린다.
+NOISE_WORDS = ('타이거즈', '야구', '축구', '배구', '농구', '아이돌', '드라마', '예능', '영화', '시구', '선수단')
+MARKET_WORDS = ('특징주', '급등', '급락', '상한가', '하한가', '강세', '약세', '주가', '실적',
+                '목표가', '매수', '매도', '공시', '수주', '증권', '투자', '상승', '하락')
+
+
+def _title_rank(title):
+    """제목이 얼마나 '주가 뉴스'다운지: 특징주 3 > 시세·실적 단어 2 > 나머지 1."""
+    if '특징주' in title:
+        return 3
+    if any(w in title for w in MARKET_WORDS):
+        return 2
+    return 1
+
+
+def _clean_title(raw):
+    """구글/빙 RSS는 '제목 - 언론사' 형태라 뒤의 언론사명을 떼어낸다."""
+    t = html.unescape(str(raw or '')).strip()
+    if ' - ' in t:
+        head, tail = t.rsplit(' - ', 1)
+        if head.strip() and len(tail) <= 25:
+            t = head.strip()
+    return t
+
+
+def _news_from_daum(query, name):
+    """다음 뉴스 검색. 봇으로 판단되면 캡차 페이지가 오므로 그때는 빈 결과."""
+    url = f'https://search.daum.net/search?w=news&q={quote(query)}&DA=NNS&sort=recency'
+    res = requests.get(url, headers={**NEWS_HEADERS, 'Referer': 'https://www.daum.net/'}, timeout=10)
+    if res.status_code != 200 or 'captcha.search.daum.net' in res.text:
         return []
+    soup = BeautifulSoup(res.text, 'html.parser')
+    items, seen = [], set()
+    for selector in ('a.f_link_b', 'a.item-title', 'div.item-title a', 'ul.c-list-basic li a', 'a[href*="v.daum.net"]'):
+        for a in soup.select(selector):
+            title = _clean_title(a.get_text(' ', strip=True))
+            href = a.get('href', '')
+            if not title or not href:
+                continue
+            if href.startswith('//'):
+                href = 'https:' + href
+            elif href.startswith('/'):
+                href = 'https://search.daum.net' + href
+            if href in seen:
+                continue
+            seen.add(href)
+            items.append({'title': title[:80], 'url': href})
+    return items
+
+
+def _news_from_google_rss(query, name):
+    url = f'https://news.google.com/rss/search?q={quote(query)}&hl=ko&gl=KR&ceid=KR:ko'
+    res = requests.get(url, headers=NEWS_HEADERS, timeout=15)
+    if res.status_code != 200:
+        return []
+    root = ET.fromstring(res.content)
+    items, seen = [], set()
+    for it in root.findall('.//item'):
+        title = _clean_title(it.findtext('title'))
+        link = (it.findtext('link') or '').strip()
+        if not title or not link or link in seen:
+            continue
+        seen.add(link)
+        items.append({'title': title[:80], 'url': link})
+    return items
+
+
+def _news_from_bing_rss(query, name):
+    url = f'https://www.bing.com/news/search?q={quote(query)}&format=RSS&setlang=ko&cc=KR'
+    res = requests.get(url, headers=NEWS_HEADERS, timeout=15)
+    if res.status_code != 200:
+        return []
+    root = ET.fromstring(res.content)
+    items, seen = [], set()
+    for it in root.findall('.//item'):
+        title = _clean_title(it.findtext('title'))
+        link = (it.findtext('link') or '').strip()
+        if not title or not link or link in seen:
+            continue
+        seen.add(link)
+        items.append({'title': title[:80], 'url': link})
+    return items
+
+
+def get_news(name, date_str=None):
+    """종목명으로 주가 뉴스 최대 3건. 소스가 막히면 다음 소스로 넘어간다."""
+    query = _news_query(name, date_str)
+    compact_name = name.replace(' ', '')
+    sources = [_news_from_google_rss, _news_from_bing_rss] if date_str else [_news_from_daum, _news_from_google_rss, _news_from_bing_rss]
+
+    collected, seen = [], set()
+    for source in sources:
+        try:
+            found = source(query, name)
+        except Exception as e:
+            print(f"    뉴스 소스 오류 ({source.__name__}, {name}): {type(e).__name__}: {e}")
+            continue
+        for item in found:
+            title = item['title']
+            key = title.replace(' ', '')
+            if compact_name not in key or key in seen:
+                continue
+            if any(w in title for w in NOISE_WORDS):
+                continue
+            seen.add(key)
+            collected.append(item)
+        # 시세·실적 기사가 3건 모였으면 더 볼 필요 없다.
+        if sum(1 for i in collected if _title_rank(i['title']) >= 2) >= NEWS_LIMIT:
+            break
+
+    collected.sort(key=lambda i: -_title_rank(i['title']))  # 같은 순위 안에서는 최신 순서 유지
+    return collected[:NEWS_LIMIT]
 
 CACHE_URL = 'https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/refs/heads/master/data/listing/krx/{}.csv'
 MARKET_IDS = {'KRX': 'ALL', 'KOSPI': 'STK', 'KOSDAQ': 'KSQ', 'KONEX': 'KNX'}
@@ -158,7 +259,7 @@ def prepare_listing(kospi, kosdaq):
     return df
 
 
-def run(date_str=None):
+def run(date_str=None, push=True):
     print("종목 목록 불러오는 중...")
     listing, date = load_listing('KRX', prefer_date=date_str)
     print(f"데이터 기준일: {date}")
@@ -196,9 +297,13 @@ def run(date_str=None):
 
     print(f"뉴스 수집 중... ({len(featured)}개 종목)")
     stocks = []
+    empty_news = 0
     for i, (_, row) in enumerate(featured.iterrows()):
-        print(f"  [{i+1}/{len(featured)}] {row['name']}")
-        news = get_news(row['name'])
+        news = get_news(row['name'], date_str)
+        if not news:
+            empty_news += 1
+        print(f"  [{i+1}/{len(featured)}] {row['name']} — 뉴스 {len(news)}건")
+        time.sleep(0.2)
         stocks.append({
             'code': str(row['code']),
             'name': str(row['name']),
@@ -244,6 +349,12 @@ def run(date_str=None):
     with open(dates_path, 'w', encoding='utf-8') as f:
         json.dump(dates, f)
     print(f"✓ dates.json 업데이트 완료 ({len(dates)}개 날짜)")
+
+    if empty_news:
+        print(f"⚠️ 뉴스 0건 종목: {empty_news}개 / {len(stocks)}개")
+
+    if not push:
+        return
 
     # GitHub push
     os.system('git add .')

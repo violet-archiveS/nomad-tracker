@@ -275,7 +275,7 @@
       <div id="chartEl" class="chart-canvas"></div>
       <div id="volEl" class="vol-canvas"></div>
       <div class="ma-toggles" id="maToggles"></div>
-      <div class="chart-note">일봉 · 이동평균선은 종가 기준 · 거래량은 하단 막대<br>마커 기준: 상한가(전일 종가 대비 +29.5% 이상) · 거래량 1,000만주 이상 · 거래대금 500억원 이상(종가×거래량)</div>
+      <div class="chart-note">일봉 · 이동평균선은 종가 기준 · 거래량은 하단 막대<br>마커 기준: 상한가(전일 종가 대비 +29.5% 이상) · 거래량 1,000만주 이상 · 거래대금 500억원 이상(종가×거래량)<br>봉이 촘촘하면 글자를 생략하고, 그 기간 3분의 1 넘게 해당하는 조건은 점이 차트를 덮어 표시하지 않아요(칩 숫자 참고).</div>
     </div>
     <div id="chartMsg" class="chart-msg"></div>
   </div>
@@ -653,7 +653,9 @@ function toggleMarker(key) {
 }
 
 /* 보고 있는 기간(periodRows) 안의 날짜만 마커로 올린다.
-   마커가 거의 매일 찍히는 종목(대형주)은 글자를 빼서 점으로만 보이게 해 차트를 가리지 않는다. */
+   - 봉 간격이 좁으면 글자를 빼고 점·화살표만 남긴다(글자끼리 겹쳐 차트를 가리는 것을 막는다).
+   - 한 조건이 그 기간 날짜의 3분의 1 넘게 해당하면(대형주 거래대금 등) 점이 차트를 덮으므로
+     마커를 생략하고 칩의 숫자로만 보여준다. */
 function applyMarkers() {
   if (!series.candle || !periodRows.length || !curRows) { renderMkToggles(); return; }
   const startIdx = rowIndex[periodRows[0][0]];
@@ -670,28 +672,41 @@ function applyMarkers() {
   }
   mkCounts = counts;
   const n = flags.length;
-  const dense = k => n >= 10 && counts[k] / n > 0.35;
+  const dense = k => n >= 10 && counts[k] / n > 1 / 3;
+
+  const width = document.getElementById('chartEl').clientWidth || 320;
+  const spacing = width / Math.max(1, n);   // 봉 하나가 차지하는 가로 픽셀
+  const drawUpper = mkVisible.upper && !dense('upper');
+  const drawVol = mkVisible.vol && !dense('vol');
+  const drawAmt = mkVisible.amt && !dense('amt');
+  let lastAbove = -1e9, lastBelow = -1e9;   // 마지막으로 글자를 붙인 위치(px)
 
   const markers = [];
   flags.forEach((f, j) => {
     const time = curRows[startIdx + j][0];
-    if (mkVisible.upper && f.upper) {
-      markers.push({ time, position: 'aboveBar', color: '#e03131', shape: 'arrowUp', text: '상한가', size: 1 });
+    const x = j * spacing;
+
+    if (drawUpper && f.upper) {
+      const showText = x - lastAbove >= 40;
+      markers.push({ time, position: 'aboveBar', color: '#e03131', shape: 'arrowUp', text: showText ? '상한가' : '', size: 1 });
+      if (showText) lastAbove = x;
     }
-    const below = [];
-    if (mkVisible.vol && f.vol && !dense('vol')) below.push('1천만');
-    if (mkVisible.amt && f.amt && !dense('amt')) below.push('500억');
-    const show = (mkVisible.vol && f.vol) || (mkVisible.amt && f.amt);
-    if (show) {
-      markers.push({
-        time,
-        position: 'belowBar',
-        color: f.amt ? '#e8590c' : '#1971c2',
-        shape: 'circle',
-        text: below.join('·'),
-        size: 1,
-      });
-    }
+
+    const parts = [];
+    if (drawVol && f.vol) parts.push('1천만');
+    if (drawAmt && f.amt) parts.push('500억');
+    if (!parts.length) return;
+    const label = parts.join('·');
+    const showText = x - lastBelow >= label.length * 10 + 10;
+    markers.push({
+      time,
+      position: 'belowBar',
+      color: f.amt && drawAmt ? '#e8590c' : '#1971c2',
+      shape: 'circle',
+      text: showText ? label : '',
+      size: 1,
+    });
+    if (showText) lastBelow = x;
   });
   markers.sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
   series.candle.setMarkers(markers);

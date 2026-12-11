@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 import json
 import os
 import sys
+import time
 import holidays
 
 def get_trading_day(date_str=None):
@@ -64,18 +65,30 @@ def get_news(name):
         print(f"뉴스 검색 오류 ({name}): {e}")
         return []
 
-def run(date_str=None):
-    date = get_trading_day(date_str)
-    print(f"거래일: {date}")
+def fetch_listing(market, retries=3, wait=60):
+    """FDR 종목 목록 조회.
+    FDR은 KRX 기준일(max_work_dt)의 캐시 CSV가 아직 없으면 404를 내므로 잠시 기다렸다 재시도."""
+    last_err = None
+    for attempt in range(1, retries + 1):
+        try:
+            listing = fdr.StockListing(market)
+            if listing is None or len(listing) == 0:
+                raise ValueError(f"{market} 종목 목록이 비어 있습니다")
+            return listing
+        except Exception as e:
+            last_err = e
+            print(f"  {market} 목록 조회 실패 ({type(e).__name__}: {e})")
+            if attempt < retries:
+                print(f"  {wait}초 후 재시도 ({attempt}/{retries - 1})")
+                time.sleep(wait)
+    raise RuntimeError(f"{market} 종목 목록을 불러오지 못했습니다: {last_err}") from last_err
 
-    print("코스피 불러오는 중...")
-    kospi = fdr.StockListing('KOSPI')
-    kospi['Market'] = 'KOSPI'
 
-    print("코스닥 불러오는 중...")
-    kosdaq = fdr.StockListing('KOSDAQ')
-    kosdaq['Market'] = 'KOSDAQ'
-
+def prepare_listing(kospi, kosdaq):
+    """FDR StockListing 결과를 사이트용 컬럼으로 정리.
+    - 등락률 컬럼명이 FDR 버전에 따라 'ChagesRatio'(구 오타) / 'ChangesRatio'(수정) 로 달라져 둘 다 처리
+    - KRX 원본에는 거래정지 등으로 '-' 같은 숫자 아닌 값이 섞여 들어오므로 숫자로 변환 후 결측은 0 처리
+    """
     df = pd.concat([kospi, kosdaq], ignore_index=True)
 
     df = df.rename(columns={
@@ -86,14 +99,42 @@ def run(date_str=None):
         'Volume': 'volume',
         'Amount': 'amount',
         'Close': 'price',
-        'ChagesRatio': 'change_pct'
     })
 
-    df['mktcap_억'] = (df['mktcap'].fillna(0) / 1e8).astype(int)
+    for alt in ('ChangesRatio', 'ChagesRatio'):
+        if alt in df.columns and 'change_pct' not in df.columns:
+            df = df.rename(columns={alt: 'change_pct'})
+
+    required = ['code', 'name', 'market', 'mktcap', 'volume', 'amount', 'price', 'change_pct']
+    missing = [c for c in required if c not in df.columns]
+    if missing:
+        raise KeyError(f"예상 컬럼이 없습니다: {missing} / 실제 컬럼: {list(df.columns)}")
+
+    for col in ['mktcap', 'volume', 'amount', 'price', 'change_pct']:
+        df[col] = pd.to_numeric(df[col], errors='coerce')
+
+    df['mktcap_억'] = (df['mktcap'].fillna(0) / 1e8).astype('int64')
     df['volume_만주'] = (df['volume'].fillna(0) / 1e4).round(1)
-    df['amount_억'] = (df['amount'].fillna(0) / 1e8).astype(int)
+    df['amount_억'] = (df['amount'].fillna(0) / 1e8).astype('int64')
     df['change_pct'] = df['change_pct'].fillna(0).round(2)
-    df['price'] = df['price'].fillna(0).astype(int)
+    df['price'] = df['price'].fillna(0).astype('int64')
+
+    return df
+
+
+def run(date_str=None):
+    date = get_trading_day(date_str)
+    print(f"거래일: {date}")
+
+    print("코스피 불러오는 중...")
+    kospi = fetch_listing('KOSPI')
+    kospi['Market'] = 'KOSPI'
+
+    print("코스닥 불러오는 중...")
+    kosdaq = fetch_listing('KOSDAQ')
+    kosdaq['Market'] = 'KOSDAQ'
+
+    df = prepare_listing(kospi, kosdaq)
 
     print(f"전체 종목수: {len(df)}")
 

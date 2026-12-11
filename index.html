@@ -567,7 +567,8 @@ function render() {
     // 224-100 추세전환: 돌파·갭돌파·224와 100 사이 구간·지지·저항
     if (s.ma224_state && s.ma224_state !== '224 위' && s.ma224_state !== '224 아래') {
       const turn = ['224갭돌파', '224돌파', '224-100'].indexOf(s.ma224_state) >= 0;
-      const days = turn && typeof s.cross224_d === 'number' && s.cross224_d > 0 ? ` D+${s.cross224_d}` : '';
+      const crossed = ['224갭돌파', '224돌파'].indexOf(s.ma224_state) >= 0;
+      const days = crossed && typeof s.cross224_d === 'number' && s.cross224_d > 0 ? ` D+${s.cross224_d}` : '';
       const tip = `224일선 ${s.ma224 ? num(s.ma224) + '원' : '—'} · 100일선 ${s.ma100 ? num(s.ma100) + '원' : '—'}`
         + (typeof s.cross100_d === 'number' ? ` · 100일선 돌파 D+${s.cross100_d}` : '');
       badges += `<span class="badge ${turn ? 'b-purple' : 'b-gray'}" title="${esc(tip)}">${esc(s.ma224_state)}${days}</span>`;

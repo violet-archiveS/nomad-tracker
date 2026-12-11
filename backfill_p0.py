@@ -74,7 +74,7 @@ def enrich_with_book_candles(date, stocks):
     return added
 
 
-def fill(date, enrich=True):
+def fill(date, enrich=True, ensure_history=False, fetch_to=None):
     path = os.path.join('data', f'{date}.json')
     if not os.path.exists(path):
         print(f"  {date} — 파일 없음, 건너뜀")
@@ -85,6 +85,20 @@ def fill(date, enrich=True):
 
     added = enrich_with_book_candles(date, stocks) if enrich else 0
     st.attach_history_metrics(stocks, date)
+
+    if ensure_history:
+        target = fetch_to or date
+        missing = [s for s in stocks if s.get('ma224') is None and not s.get('ma_state')]
+        if missing:
+            print(f"  {date} — 히스토리가 없어 지표를 못 낸 종목 {len(missing)}개 → {target}까지 일봉 수집")
+            for s in missing:
+                status, count = st.update_history(str(s['code']), s['name'], target)
+                if status in ('added', 'update') and count:
+                    print(f"    + {s['name']} — {count}일")
+                time.sleep(0.05)
+            st.write_history_index(target)
+            st.attach_history_metrics(stocks, date)
+
     if added:
         st.attach_same_material_events(stocks, date)
 
@@ -113,6 +127,7 @@ def main():
     ap.add_argument('dates', nargs='*', help='YYYYMMDD (없으면 dates.json 최근 N일)')
     ap.add_argument('--days', type=int, default=3)
     ap.add_argument('--no-enrich', action='store_true', help='150억봉 빠진 종목 수집을 건너뛴다')
+    ap.add_argument('--ensure-history', action='store_true', help='히스토리가 없어 지표를 못 내는 종목의 일봉을 받는다')
     ap.add_argument('--no-push', action='store_true')
     args = ap.parse_args()
 
@@ -120,9 +135,11 @@ def main():
     if not dates:
         with open('data/dates.json', 'r', encoding='utf-8') as f:
             dates = json.load(f)[:args.days]
+    fetch_to = max(dates) if dates else None
 
     print(f"P0 지표 백필: {', '.join(dates)}")
-    changed = [d for d in dates if fill(d, enrich=not args.no_enrich)]
+    changed = [d for d in dates if fill(d, enrich=not args.no_enrich,
+                                        ensure_history=args.ensure_history, fetch_to=fetch_to)]
     if not changed:
         print("채울 파일이 없습니다")
         return

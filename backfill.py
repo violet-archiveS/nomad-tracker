@@ -83,21 +83,26 @@ def backfill_dates(start, end, push=True, dry=False):
     return filled
 
 
-def refill_news(push=True, limit=None):
+def refill_news(push=True, limit=None, commit=True, date_from=None, date_to=None):
     paths = sorted(glob.glob(os.path.join(DATA_DIR, '2026*.json')))
     targets = []
     for path in paths:
         with open(path, encoding='utf-8') as f:
             doc = json.load(f)
-        if not any(s.get('news') for s in doc.get('stocks', [])):
-            targets.append((path, doc))
+        if date_from and doc['date'] < date_from:
+            continue
+        if date_to and doc['date'] > date_to:
+            continue
+        todo = [s for s in doc.get('stocks', []) if not s.get('news')]
+        if todo:
+            targets.append((path, doc, todo))
     if limit:
         targets = targets[:limit]
-    print(f"뉴스가 비어 있는 파일 {len(targets)}개")
+    total = sum(len(t[2]) for t in targets)
+    print(f"뉴스가 빈 종목이 있는 파일 {len(targets)}개 / 대상 종목 {total}개")
 
-    for path, doc in targets:
+    for path, doc, todo in targets:
         day = doc['date']
-        todo = [s for s in doc['stocks'] if not s.get('news')]
         print(f"\n=== {day} ({len(todo)}종목)")
         filled = 0
         for i, stock in enumerate(todo):
@@ -109,8 +114,8 @@ def refill_news(push=True, limit=None):
             json.dump(doc, f, ensure_ascii=False)
         print(f"  ✓ {path} 뉴스 {filled}/{len(todo)}종목 채움")
 
-    if targets:
-        git_commit_push(f"data: {len(targets)}개 파일 뉴스 재수집", push)
+    if targets and commit:
+        git_commit_push(f"data: {len(targets)}개 파일 빈 뉴스 재수집", push)
 
 
 if __name__ == '__main__':
@@ -120,7 +125,10 @@ if __name__ == '__main__':
     parser.add_argument('end', nargs='?')
     parser.add_argument('--dry', action='store_true')
     parser.add_argument('--no-push', action='store_true')
+    parser.add_argument('--no-commit', action='store_true')
     parser.add_argument('--limit', type=int)
+    parser.add_argument('--from', dest='date_from')
+    parser.add_argument('--to', dest='date_to')
     args = parser.parse_args()
 
     if args.mode == 'dates':
@@ -130,4 +138,5 @@ if __name__ == '__main__':
                        datetime.strptime(args.end, '%Y%m%d'),
                        push=not args.no_push, dry=args.dry)
     else:
-        refill_news(push=not args.no_push, limit=args.limit)
+        refill_news(push=not args.no_push, limit=args.limit, commit=not args.no_commit,
+                    date_from=args.date_from, date_to=args.date_to)

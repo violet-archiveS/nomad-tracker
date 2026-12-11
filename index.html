@@ -370,11 +370,11 @@ function getFiltered() {
   const q = query.trim().toLowerCase();
   if (q) d = d.filter(s => String(s.name).toLowerCase().includes(q) || String(s.code).includes(q));
   if (activeFilters.size > 0) {
-    // 켜 둔 필 중 하나라도 걸리면 보여준다(여러 개를 켜면 합집합).
+    // 켜 둔 필터를 모두 만족하는 종목만 보여준다(여러 개를 켜면 교집합).
     d = d.filter(s =>
-      (activeFilters.has('upper') && s.change >= 29.5) ||
-      (activeFilters.has('vol') && s.volume >= 1000) ||
-      (activeFilters.has('amt') && s.amount >= 500)
+      (!activeFilters.has('upper') || s.change >= 29.5) &&
+      (!activeFilters.has('vol') || s.volume >= 1000) &&
+      (!activeFilters.has('amt') || s.amount >= 500)
     );
   }
   return d.sort(SORTERS[sortKey] || SORTERS.change);
@@ -391,7 +391,10 @@ function render() {
   document.getElementById('listCount').textContent = `${data.length} / ${base.length}종목`;
 
   if (!data.length) {
-    document.getElementById('stockList').innerHTML = '<div class="empty">해당 조건의 종목이 없어.</div>';
+    const emptyMsg = activeFilters.size > 1
+      ? '선택한 조건을 모두 만족하는 종목이 없어.'
+      : '해당 조건의 종목이 없어.';
+    document.getElementById('stockList').innerHTML = `<div class="empty">${emptyMsg}</div>`;
     return;
   }
 

@@ -224,6 +224,27 @@ def load_listing(market='KRX', prefer_date=None, lookback=10):
     return df, get_trading_day(prefer_date)
 
 
+def book_candle_codes(df):
+    """오늘 책의 150억봉·500억봉 4조건을 만족한 종목 코드 집합(수집 대상 확장용).
+
+    ①거래대금 150억 이상 ②종가 ≥ 시가×1.09 ③고가 ≥ 전일종가×1.15 ④고가 ≥ 저가×1.15.
+    KRX 일별 목록에 시·고·저·거래대금이 있으면 그대로 쓴다(전일 종가는 등락률로 되돌려 계산).
+    """
+    if not all(c in df.columns for c in ('Open', 'High', 'Low')):
+        return set()
+    pct = df['change_pct'].fillna(0)
+    prev = df['price'] / (1 + pct / 100)
+    prev = prev.replace([float('inf'), float('-inf')], 0).fillna(0)
+    ok = (
+        (df['amount_억'] >= CANDLE_150_EOK / 1e8)
+        & (df['price'] >= df['Open'] * CANDLE_MIN_BODY)
+        & (df['High'] >= prev * CANDLE_HIGH_VS_PREV)
+        & (df['High'] >= df['Low'] * CANDLE_HIGH_VS_LOW)
+    )
+    ok = ok.fillna(False)
+    return set(df[ok]['code'])
+
+
 def prepare_listing(kospi, kosdaq):
     """FDR StockListing 결과를 사이트용 컬럼으로 정리.
     - 등락률 컬럼명이 FDR 버전에 따라 'ChagesRatio'(구 오타) / 'ChangesRatio'(수정) 로 달라져 둘 다 처리
@@ -252,6 +273,10 @@ def prepare_listing(kospi, kosdaq):
 
     for col in ['mktcap', 'volume', 'amount', 'price', 'change_pct']:
         df[col] = pd.to_numeric(df[col], errors='coerce')
+    # 150억봉·500억봉 4조건(시가·고가·저가)을 원본 목록에서 바로 판정할 때 쓴다.
+    for col in ['Open', 'High', 'Low']:
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors='coerce')
 
     df['mktcap_억'] = (df['mktcap'].fillna(0) / 1e8).astype('int64')
     df['volume_만주'] = (df['volume'].fillna(0) / 1e4).round(1)
@@ -433,6 +458,20 @@ BIG_VOLUME_SHARES = 10_000_000  # '천만주' 터진 날로 보는 거래량
 MA_MIN_ROWS = 120               # 장기 이평선(120일)까지 보려면 120봉이 필요하다
 POS_WINDOW = 750                # '위치'를 잴 때 보는 최근 거래일 수(약 3년)
 
+# ── 책(투자의 정석) P0 지표 기준값 ─────────────────────────────────────────
+# 150억봉·500억봉 4조건 (p.85~86): 거래대금 + 종가/시가 + 고가/전일종가 + 고가/저가
+CANDLE_150_EOK = 150e8          # 150억봉 거래대금 하한 (원)
+CANDLE_500_EOK = 500e8          # 500억봉 거래대금 하한 (원)
+CANDLE_MIN_BODY = 1.09          # 종가 ≥ 시가 × 1.09
+CANDLE_HIGH_VS_PREV = 1.15      # 고가 ≥ 전일 종가 × 1.15
+CANDLE_HIGH_VS_LOW = 1.15       # 고가 ≥ 저가 × 1.15
+CANDLE_TRACK_DAYS = 2           # 0/1/2일차까지만 추적(3일차 이후는 추적 중단, p.86~88)
+RSI_PERIOD = 14                 # RSI 14 (p.89~90)
+GEO_SURGE = 5.0                 # 거감음봉 ①전일 대비 거래량 500%↑
+GEO_DROP = 0.25                 # 거감음봉 ②당일 거래량 ≤ 전일 25% & 음봉
+GEO_MA5_GAP = 0.03              # 거감음봉 ③5일선 이격 3% 이내
+TURN_LOOKBACK = 2               # 224·100일선 돌파를 '전환'으로 보는 경과일 (D+0~D+2)
+
 
 def _ma(closes, n):
     return round(sum(closes[-n:]) / n, 2) if len(closes) >= n else None
@@ -502,13 +541,126 @@ def _ma_states(rows, min_rows=MA_MIN_ROWS, window=POS_WINDOW):
     return states
 
 
-def compute_history_metrics(rows, as_of=None):
-    """3년 일봉 → 그날 기준 이평선/바닥 상태.
+def _row_amount(rows, i):
+    """i일의 거래대금(원). 7번째 값이 있으면 그대로, 없으면 (고+저+종)/3 × 거래량으로 근사."""
+    r = rows[i]
+    if len(r) >= 7 and r[6]:
+        try:
+            v = float(r[6])
+            if v > 0:
+                return v
+        except (TypeError, ValueError):
+            pass
+    high, low, close = float(r[2]), float(r[3]), float(r[4])
+    return (high + low + close) / 3.0 * float(r[5])
 
-    rows: [[YYYY-MM-DD, 시, 고, 저, 종, 거래량], ...] (오래된 순)
+
+def _candle_kind(rows, i):
+    """i일이 책의 150억봉·500억봉 4조건을 만족하면 '500억' / '150억', 아니면 None.
+
+    ①거래대금 150억(500억) 이상 ②종가 ≥ 시가×1.09 ③고가 ≥ 전일종가×1.15
+    ④고가 ≥ 저가×1.15 — 네 조건을 모두 만족해야 한다(p.85~86).
+    """
+    if i < 1 or i >= len(rows):
+        return None
+    prev_close = float(rows[i - 1][4])
+    o, h, l, c = (float(rows[i][k]) for k in (1, 2, 3, 4))
+    if o <= 0 or prev_close <= 0 or c <= 0:
+        return None
+    if c < o * CANDLE_MIN_BODY:
+        return None
+    if h < prev_close * CANDLE_HIGH_VS_PREV:
+        return None
+    if h < l * CANDLE_HIGH_VS_LOW:
+        return None
+    amount = _row_amount(rows, i)
+    if amount >= CANDLE_500_EOK:
+        return '500억'
+    if amount >= CANDLE_150_EOK:
+        return '150억'
+    return None
+
+
+def _rsi(closes, n=RSI_PERIOD):
+    """Wilder RSI. 계산에 필요한 봉이 모자라면 None."""
+    if len(closes) < n + 1:
+        return None
+    gain = loss = 0.0
+    for i in range(1, n + 1):
+        diff = closes[i] - closes[i - 1]
+        gain += max(diff, 0.0)
+        loss += max(-diff, 0.0)
+    avg_g, avg_l = gain / n, loss / n
+    for i in range(n + 1, len(closes)):
+        diff = closes[i] - closes[i - 1]
+        avg_g = (avg_g * (n - 1) + max(diff, 0.0)) / n
+        avg_l = (avg_l * (n - 1) + max(-diff, 0.0)) / n
+    if avg_l == 0:
+        return 100.0 if avg_g > 0 else 50.0
+    return 100 - 100 / (1 + avg_g / avg_l)
+
+
+def _days_back(flags):
+    """오래된→최신 순 bool 리스트에서 마지막 True가 며칠 전인지(오늘이면 0). 없으면 None."""
+    for back, flag in enumerate(reversed(flags)):
+        if flag:
+            return back
+    return None
+
+
+def _follow_stats(rows, base, day):
+    """0일차(base) 종가 대비 day일의 시초갭·위꼬리·종가 유지(p.86~88)."""
+    base_close = float(rows[base][4])
+    if base_close <= 0 or day <= base or day >= len(rows):
+        return None
+    o, h, c = float(rows[day][1]), float(rows[day][2]), float(rows[day][4])
+    return {
+        'date': str(rows[day][0]),
+        'gap': round((o - base_close) / base_close * 100, 2),
+        'high': round((h - base_close) / base_close * 100, 2),
+        'keep': c >= base_close,
+        'change': round((c - float(rows[day - 1][4])) / float(rows[day - 1][4]) * 100, 2)
+        if float(rows[day - 1][4]) > 0 else None,
+    }
+
+
+def _trend_stage(closes, ma):
+    """역배열 → 정배열 6단계(p.78~80) 진행도. 앞 단계부터 차례로 만족해야 단계가 올라간다.
+
+    1 종가 > 5일선     2 5일선 > 20일선     3 5일선 > 60일선
+    4 60일선 지지(종가 ≥ 60일선)            5 224일선 근접(종가 ≥ 224×0.97)
+    6 224일선 돌파(종가 ≥ 224)
+    """
+    close = closes[-1]
+    conds = [
+        ma[5] is not None and close > ma[5],
+        ma[5] is not None and ma[20] is not None and ma[5] > ma[20],
+        ma[5] is not None and ma[60] is not None and ma[5] > ma[60],
+        ma[60] is not None and close >= ma[60],
+        ma[224] is not None and close >= ma[224] * 0.97,
+        ma[224] is not None and close >= ma[224],
+    ]
+    stage = 0
+    for ok in conds:
+        if not ok:
+            break
+        stage += 1
+    return stage
+
+
+def compute_history_metrics(rows, as_of=None):
+    """3년 일봉 → 그날 기준 이평선/바닥 상태 + 책(P0) 지표.
+
+    rows: [[YYYY-MM-DD, 시, 고, 저, 종, 거래량(, 거래대금)], ...] (오래된 순)
     as_of: 'YYYY-MM-DD' — 이 날짜까지만 쓴다(백필에서 미래 데이터가 새지 않게).
 
-    반환: ma_state / ma5 / ma20 / ma60 / ma120 (데이터가 120봉 미만이면 None)
+    반환 키
+      ma_state·ma5·ma20·ma60·ma100·ma120·ma224 — 이평선/바닥 상태
+      ma224_state·cross224_d·cross224_gap_d·cross100_d·is_turn224 — 224-100 추세전환
+      trend_stage — 정배열 6단계 진행도(0~6)
+      rsi14·rsi_state — Wilder RSI(14)와 과매도/과매수
+      is_150b·is_500b·candle_day·candle_kind·candle_date·candle_d1·candle_d2 — 150·500억봉 0/1/2일차
+      geogam·geogam_d — 거감음봉(오늘 여부, 마지막 발생 경과일)
     """
     use = [r for r in (rows or []) if isinstance(r, list) and len(r) >= 6]
     if as_of:
@@ -519,23 +671,128 @@ def compute_history_metrics(rows, as_of=None):
     closes = [float(r[4]) for r in use]
     highs = [float(r[2]) for r in use]
     lows = [float(r[3]) for r in use]
-    close = closes[-1]
+    vols = [float(r[5]) for r in use]
+    n = len(use)
+    today = n - 1
+    close = closes[today]
 
     ma5, ma20, ma60, ma120 = (_ma(closes, 5), _ma(closes, 20), _ma(closes, 60), _ma(closes, 120))
+    ma100, ma224 = _ma(closes, 100), _ma(closes, 224)
     hi, lo = max(highs), min(lows)
     pos = (close - lo) / (hi - lo) * 100 if hi > lo else 0.0
-    state = _classify_state(close, ma5, ma20, ma60, ma120, pos) if len(use) >= MA_MIN_ROWS else None
+    state = _classify_state(close, ma5, ma20, ma60, ma120, pos) if n >= MA_MIN_ROWS else None
+
+    # 224·100일선: 당일 상태 + 돌파·전환 경과일
+    ma_series = {p: _rolling_ma(closes, p) for p in (5, 100, 224)}
+    cross224, gap224, cross100 = [False] * n, [False] * n, [False] * n
+    for i in range(1, n):
+        prev_ma224, cur_ma224 = ma_series[224][i - 1], ma_series[224][i]
+        if prev_ma224 and cur_ma224 and closes[i - 1] < prev_ma224 and closes[i] >= cur_ma224:
+            cross224[i] = True
+            if float(use[i][1]) > cur_ma224:      # 시가가 이미 224 위 → 갭 돌파
+                gap224[i] = True
+        prev_ma100, cur_ma100 = ma_series[100][i - 1], ma_series[100][i]
+        if prev_ma100 and cur_ma100 and closes[i - 1] < prev_ma100 and closes[i] >= cur_ma100:
+            cross100[i] = True
+
+    cross224_d = _days_back(cross224)
+    cross224_gap_d = _days_back(gap224)
+    cross100_d = _days_back(cross100)
+
+    ma224_state = None
+    if ma224:
+        if gap224[today]:
+            ma224_state = '224갭돌파'
+        elif cross224[today]:
+            ma224_state = '224돌파'
+        elif ma100 and close > ma224 and close < ma100:
+            ma224_state = '224-100'                # 224 위·100 아래 = 책이 가장 좋아하는 전환 구간
+        elif close >= ma224 and lows[today] <= ma224 * 1.01:
+            ma224_state = '224지지'
+        elif close < ma224 and highs[today] >= ma224:
+            ma224_state = '224저항'
+        else:
+            ma224_state = '224 위' if close >= ma224 else '224 아래'
+
+    is_turn224 = ma224_state in ('224갭돌파', '224돌파', '224-100') or any(
+        d is not None and d <= TURN_LOOKBACK for d in (cross224_d, cross100_d))
+
+    # 정배열 6단계 (판정에는 반올림 전 값을 쓴다)
+    raw_ma = {p: (sum(closes[-p:]) / p if len(closes) >= p else None) for p in (5, 20, 60, 224)}
+    trend_stage = _trend_stage(closes, raw_ma)
+
+    # RSI(14)
+    rsi14 = _rsi(closes, RSI_PERIOD)
+    rsi_state = None
+    if rsi14 is not None:
+        if rsi14 <= 30:
+            rsi_state = '과매도'
+        elif rsi14 >= 70:
+            rsi_state = '과매수'
+
+    # 150억봉·500억봉 0/1/2일차 추적
+    kinds = [_candle_kind(use, i) for i in range(n)]
+    is_150b = kinds[today] in ('150억', '500억')
+    is_500b = kinds[today] == '500억'
+    candle_day = candle_kind = candle_date = candle_d1 = candle_d2 = None
+    for back in range(0, CANDLE_TRACK_DAYS + 1):
+        i = today - back
+        if i < 1:
+            break
+        if kinds[i]:
+            candle_day, candle_kind, candle_date = back, kinds[i], str(use[i][0])
+            candle_d1 = _follow_stats(use, i, i + 1)
+            candle_d2 = _follow_stats(use, i, i + 2)
+            break
+
+    # 거감음봉: 전일 거래량 500%↑ 다음 날, 거래량 25%↓ 음봉이 5일선에 붙어 나오는 자리(p.85)
+    geo_flags = [False] * n
+    for i in range(2, n):
+        if vols[i - 2] <= 0 or vols[i - 1] <= 0:
+            continue
+        if vols[i - 1] < GEO_SURGE * vols[i - 2]:
+            continue
+        if vols[i] > GEO_DROP * vols[i - 1]:
+            continue
+        if closes[i] >= float(use[i][1]):          # 음봉이어야 한다
+            continue
+        ma5_i = ma_series[5][i]
+        if ma5_i and abs(closes[i] / ma5_i - 1) <= GEO_MA5_GAP:
+            geo_flags[i] = True
 
     return {
         'ma_state': state,
         'ma5': round(ma5, 2) if ma5 else None,
         'ma20': round(ma20, 2) if ma20 else None,
         'ma60': round(ma60, 2) if ma60 else None,
+        'ma100': round(ma100, 2) if ma100 else None,
         'ma120': round(ma120, 2) if ma120 else None,
+        'ma224': round(ma224, 2) if ma224 else None,
+        'ma224_state': ma224_state,
+        'cross224_d': cross224_d,
+        'cross224_gap_d': cross224_gap_d,
+        'cross100_d': cross100_d,
+        'is_turn224': bool(is_turn224),
+        'trend_stage': trend_stage,
+        'rsi14': round(rsi14, 1) if rsi14 is not None else None,
+        'rsi_state': rsi_state,
+        'is_150b': bool(is_150b),
+        'is_500b': bool(is_500b),
+        'candle_day': candle_day,
+        'candle_kind': candle_kind,
+        'candle_date': candle_date,
+        'candle_d1': candle_d1,
+        'candle_d2': candle_d2,
+        'geogam': bool(geo_flags[today]),
+        'geogam_d': _days_back(geo_flags),
     }
 
 
-METRIC_KEYS = ('ma_state', 'ma5', 'ma20', 'ma60', 'ma120')
+METRIC_KEYS = ('ma_state', 'ma5', 'ma20', 'ma60', 'ma100', 'ma120', 'ma224',
+               'ma224_state', 'cross224_d', 'cross224_gap_d', 'cross100_d', 'is_turn224',
+               'trend_stage', 'rsi14', 'rsi_state',
+               'is_150b', 'is_500b', 'candle_day', 'candle_kind', 'candle_date',
+               'candle_d1', 'candle_d2', 'geogam', 'geogam_d')
 
 
 def attach_history_metrics(stocks, date_str):
@@ -1090,16 +1347,20 @@ def run(date_str=None, push=True):
     upper = set(df_filtered[df_filtered['change_pct'] >= 29.5]['code'])
     high_vol = set(df_filtered[df_filtered['volume_만주'] >= 1000]['code'])
     high_amt = set(df_filtered[df_filtered['amount_억'] >= 500]['code'])
+    # 책의 150억봉 4조건도 수집 대상이다(기존 세 트리거에 OR).
+    # 이게 없으면 150억봉의 47%가 목록에 못 들어와 필터가 반쪽이 된다(보고서 실측).
+    candles = book_candle_codes(df_filtered)
 
-    print(f"상한가: {len(upper)}개 / 거래량: {len(high_vol)}개 / 거래대금: {len(high_amt)}개")
+    print(f"상한가: {len(upper)}개 / 거래량: {len(high_vol)}개 / 거래대금: {len(high_amt)}개 "
+          f"/ 150억봉: {len(candles)}개")
 
-    featured_codes = upper | high_vol | high_amt
+    featured_codes = upper | high_vol | high_amt | candles
     featured = df_filtered[df_filtered['code'].isin(featured_codes)].copy()
     print(f"특징주 총: {len(featured)}개")
 
-    if len(featured) > 200:
-        print(f"⚠️ 특징주 {len(featured)}개 → 거래량 상위 200개로 제한")
-        featured = featured.nlargest(200, 'volume_만주')
+    if len(featured) > 260:
+        print(f"⚠️ 특징주 {len(featured)}개 → 거래대금 상위 260개로 제한")
+        featured = featured.nlargest(260, 'amount_억')
 
     print(f"뉴스 수집 중... ({len(featured)}개 종목)")
     stocks = []

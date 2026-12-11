@@ -59,6 +59,8 @@
   .b-gray { background: #f1f3f5; color: #868e96; }
   .b-hot { background: #fff4e6; color: #d9480f; }
   .b-purple { background: #f3f0ff; color: #6741d9; }
+  .b-amber { background: #fff9db; color: #b08d00; }
+  .b-teal { background: #e6fcf5; color: #0b7285; }
 
   /* 날짜별 시장 시황 */
   .mkt-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
@@ -227,6 +229,17 @@
 </div>
 
 <div class="section">
+  <div class="filter-label" style="margin-bottom:6px;">책의 지표 (P0)</div>
+  <div class="pill-group" id="bookFilter">
+    <button class="pill" data-f="candle" onclick="toggleFilter('candle')" title="150억봉·500억봉 4조건을 오늘 또는 1~2일 전에 만족한 종목">150억봉</button>
+    <button class="pill" data-f="turn224" onclick="toggleFilter('turn224')" title="224일선 돌파·갭돌파, 224-100 구간, 100일선 돌파">224일선 돌파·전환</button>
+    <button class="pill" data-f="geogam" onclick="toggleFilter('geogam')" title="거래량 급증 후 다음 날 거래량 급감 음봉(5일선 근처)">거감음봉</button>
+    <button class="pill" data-f="rsi30" onclick="toggleFilter('rsi30')" title="RSI(14) 30 이하 과매도">RSI 30↓</button>
+    <button class="pill" data-f="stage4" onclick="toggleFilter('stage4')" title="역배열→정배열 6단계 중 4단계 이상">정배열 4단계+</button>
+  </div>
+</div>
+
+<div class="section">
   <div class="sort-row">
     <span class="filter-label">정렬</span>
     <div class="pill-group" id="sortPills">
@@ -234,6 +247,7 @@
       <button class="pill" data-k="amount" onclick="setSort('amount')">거래대금</button>
       <button class="pill" data-k="mktcap" onclick="setSort('mktcap')">시가총액</button>
       <button class="pill" data-k="volume" onclick="setSort('volume')">거래량</button>
+      <button class="pill" data-k="stage" onclick="setSort('stage')">정배열 단계</button>
     </div>
     <span class="list-count" id="listCount"></span>
   </div>
@@ -275,7 +289,7 @@
       <div id="chartEl" class="chart-canvas"></div>
       <div id="volEl" class="vol-canvas"></div>
       <div class="ma-toggles" id="maToggles"></div>
-      <div class="chart-note">일봉 · 이동평균선은 종가 기준 · 거래량은 하단 막대<br>배경 기둥: 빨강=상한가(전일 종가 대비 +29.5%↑) · 노랑=거래량 1,000만주↑ · 파랑=거래대금 500억원↑(종가×거래량)<br>날짜의 1/3 넘게 해당하는 조건은 배경이 덮여 24/24처럼 일수로만 보여줘요.</div>
+      <div class="chart-note">일봉 · 이동평균선은 종가 기준 · 거래량은 하단 막대 · MA100=중기 추세, MA224=장기 추세(최종 보스)<br>배경 기둥: 빨강=상한가(전일 종가 대비 +29.5%↑) · 노랑=거래량 1,000만주↑ · 파랑=거래대금 500억원↑(종가×거래량)<br>날짜의 1/3 넘게 해당하는 조건은 배경이 덮여 24/24처럼 일수로만 보여줘요.</div>
     </div>
     <div id="chartMsg" class="chart-msg"></div>
   </div>
@@ -302,6 +316,7 @@ const SORTERS = {
   amount: (a, b) => b.amount - a.amount,
   mktcap: (a, b) => b.mktcap - a.mktcap,
   volume: (a, b) => b.volume - a.volume,
+  stage: (a, b) => (b.trend_stage || 0) - (a.trend_stage || 0) || b.amount - a.amount,
 };
 
 function esc(s) {
@@ -402,7 +417,7 @@ function toggleFilter(f) {
 }
 
 function syncFilterPills() {
-  document.querySelectorAll('#tabFilter .pill, #histFilter .pill').forEach(b => {
+  document.querySelectorAll('#tabFilter .pill, #histFilter .pill, #bookFilter .pill').forEach(b => {
     const f = b.dataset.f;
     const on = f === 'all' ? activeFilters.size === 0 : activeFilters.has(f);
     b.classList.toggle('on', on);
@@ -455,7 +470,13 @@ function getFiltered() {
       (!activeFilters.has('same_event') || (s.same_material_events || []).length > 0) &&
       (!activeFilters.has('ma_converge') || s.ma_state === '이평선 수렴') &&
       (!activeFilters.has('ma_bottom') || s.ma_state === '바닥권') &&
-      (!activeFilters.has('ma_adjust') || s.ma_state === '조정')
+      (!activeFilters.has('ma_adjust') || s.ma_state === '조정') &&
+      (!activeFilters.has('candle') || s.is_150b || s.is_500b ||
+        (typeof s.candle_day === 'number' && s.candle_day <= 2)) &&
+      (!activeFilters.has('turn224') || s.is_turn224) &&
+      (!activeFilters.has('geogam') || (typeof s.geogam_d === 'number' && s.geogam_d <= 2)) &&
+      (!activeFilters.has('rsi30') || (typeof s.rsi14 === 'number' && s.rsi14 <= 30)) &&
+      (!activeFilters.has('stage4') || (s.trend_stage || 0) >= 4)
     );
   }
   return d.sort(SORTERS[sortKey] || SORTERS.change);
@@ -530,6 +551,41 @@ function render() {
     const MA_CLS = { '이평선 수렴': 'b-hot', '바닥권': 'b-green', '조정': 'b-blue', '정배열': 'b-red', '추세 이탈': 'b-gray' };
     if (s.ma_state && MA_CLS[s.ma_state]) badges += `<span class="badge ${MA_CLS[s.ma_state]}" title="5·20·60·120일 이동평균선 기준">${esc(s.ma_state)}</span>`;
 
+    // ── 책(P0) 지표 뱃지 ─────────────────────────────────────────────
+    // 150억봉·500억봉 0/1/2일차 (p.85~88)
+    if (typeof s.candle_day === 'number' && s.candle_day <= 2 && s.candle_kind) {
+      const kind = s.candle_kind === '500억' ? '500억봉' : '150억봉';
+      const d1 = s.candle_d1, d2 = s.candle_d2;
+      const tip = [
+        (s.candle_date || '') + ' ' + kind + ' 4조건 충족',
+        d1 ? `D+1 갭 ${d1.gap > 0 ? '+' : ''}${d1.gap}% · 고가 ${d1.high > 0 ? '+' : ''}${d1.high}% · ${d1.keep ? '종가 유지' : '종가 미달'}` : '',
+        d2 ? `D+2 ${d2.keep ? '종가 유지' : '종가 미달'}` : '',
+        '3일차 이후는 추적을 멈춘다',
+      ].filter(Boolean).join(' / ');
+      badges += `<span class="badge ${s.is_500b ? 'b-red' : 'b-hot'}" title="${esc(tip)}">${kind} D+${s.candle_day}</span>`;
+    }
+    // 224-100 추세전환: 돌파·갭돌파·224와 100 사이 구간·지지·저항
+    if (s.ma224_state && s.ma224_state !== '224 위' && s.ma224_state !== '224 아래') {
+      const turn = ['224갭돌파', '224돌파', '224-100'].indexOf(s.ma224_state) >= 0;
+      const days = turn && typeof s.cross224_d === 'number' && s.cross224_d > 0 ? ` D+${s.cross224_d}` : '';
+      const tip = `224일선 ${s.ma224 ? num(s.ma224) + '원' : '—'} · 100일선 ${s.ma100 ? num(s.ma100) + '원' : '—'}`
+        + (typeof s.cross100_d === 'number' ? ` · 100일선 돌파 D+${s.cross100_d}` : '');
+      badges += `<span class="badge ${turn ? 'b-purple' : 'b-gray'}" title="${esc(tip)}">${esc(s.ma224_state)}${days}</span>`;
+    }
+    // 역배열 → 정배열 6단계 (p.78~80)
+    if (typeof s.trend_stage === 'number' && s.trend_stage >= 1) {
+      badges += `<span class="badge ${s.trend_stage >= 4 ? 'b-hot' : 'b-gray'}" title="역배열→정배열 6단계 중 ${s.trend_stage}단계 (5·20·60·224일선 구조)">정배열 ${s.trend_stage}/6</span>`;
+    }
+    // 거감음봉 (p.85)
+    if (typeof s.geogam_d === 'number' && s.geogam_d <= 2) {
+      badges += `<span class="badge b-green" title="전일 거래량 500%↑ 다음 날 거래량 25%↓ 음봉 + 5일선 이격 3% 이내">거감음봉${s.geogam_d > 0 ? ' D+' + s.geogam_d : ''}</span>`;
+    }
+    // RSI(14) (p.89~90)
+    if (typeof s.rsi14 === 'number') {
+      const rcls = s.rsi14 <= 30 ? 'b-red' : s.rsi14 >= 70 ? 'b-purple' : 'b-gray';
+      badges += `<span class="badge ${rcls}" title="RSI(14) — 30 이하 과매도 · 70 이상 과매수">RSI ${s.rsi14}</span>`;
+    }
+
     // 오늘 뉴스에서 뽑은 재료 태그
     const mats = s.today_materials || [];
     const matsHtml = mats.length
@@ -590,9 +646,12 @@ function render() {
 /* ── CSV ──────────────────────────────────────────────────────────────── */
 function downloadCSV() {
   const data = getFiltered();
-  const rows = [['종목코드', '종목명', '시장', '현재가', '등락률(%)', '거래량(만주)', '거래대금(억)', '시가총액(억)', `최근${recencyDates.length}거래일등장`, '이평선상태', '오늘재료', '동일재료과거분출(회)', '과거분출일']];
+  const rows = [['종목코드', '종목명', '시장', '현재가', '등락률(%)', '거래량(만주)', '거래대금(억)', '시가총액(억)', `최근${recencyDates.length}거래일등장`, '이평선상태', 'MA100', 'MA224', '224상태', '정배열단계', 'RSI14', '150억봉', '500억봉', '봉경과일', '거감음봉', '오늘재료', '동일재료과거분출(회)', '과거분출일']];
   data.forEach(s => rows.push([s.code, s.name, s.market, s.price, s.change, s.volume, s.amount, s.mktcap, recency[s.code] || 0,
-    s.ma_state ?? '', (s.today_materials || []).join('·'),
+    s.ma_state ?? '', s.ma100 ?? '', s.ma224 ?? '', s.ma224_state ?? '',
+    s.trend_stage ?? '', s.rsi14 ?? '', s.is_150b ? 'Y' : '', s.is_500b ? 'Y' : '',
+    s.candle_day ?? '', s.geogam_d ?? '',
+    (s.today_materials || []).join('·'),
     (s.same_material_events || []).length,
     (s.same_material_events || []).map(e => e.date).join(' ')]));
   const csv = rows.map(r => r.join(',')).join('\n');
@@ -610,9 +669,11 @@ const MA_DEFS = [
   { key: 'ma5', n: 5, color: '#f76707', label: 'MA5' },
   { key: 'ma20', n: 20, color: '#2f9e44', label: 'MA20' },
   { key: 'ma60', n: 60, color: '#1c7ed6', label: 'MA60' },
+  { key: 'ma100', n: 100, color: '#0c8599', label: 'MA100' },
   { key: 'ma120', n: 120, color: '#9c36b5', label: 'MA120' },
+  { key: 'ma224', n: 224, color: '#c2255c', label: 'MA224' },
 ];
-const maVisible = { ma5: true, ma20: true, ma60: true, ma120: true };
+const maVisible = { ma5: true, ma20: true, ma60: true, ma100: false, ma120: true, ma224: true };
 
 /* 급등 하이라이트: 상한가 / 거래량 1,000만주 / 거래대금 500억.
    캔들 뒤 배경에 그날 세로 기둥으로 칠한다(숨긴 가격축을 쓰는 히스토그램 두 겹). 기본 모두 켜짐. */
@@ -1014,8 +1075,8 @@ function toggleMa(key) {
 }
 
 /* 기간이 바뀌면 그 기간에 맞는 이동평균선만 기본으로 켠다(1개월은 5·20일,
-   6개월은 60일까지, 1년·3년은 120일까지). 켜고 끄는 버튼은 그대로 눌러서 바꿀 수 있다. */
-const MA_DEFAULT = { '1M': ['ma5', 'ma20'], '6M': ['ma5', 'ma20', 'ma60'], '1Y': ['ma5', 'ma20', 'ma60', 'ma120'], '3Y': ['ma5', 'ma20', 'ma60', 'ma120'] };
+   6개월은 60일까지, 1년·3년은 120·224일선까지). 켜고 끄는 버튼은 그대로 눌러서 바꿀 수 있다. */
+const MA_DEFAULT = { '1M': ['ma5', 'ma20'], '6M': ['ma5', 'ma20', 'ma60'], '1Y': ['ma5', 'ma20', 'ma60', 'ma224'], '3Y': ['ma5', 'ma20', 'ma60', 'ma120', 'ma224'] };
 
 function setPeriod(p) {
   document.querySelectorAll('#periodTabs .ptab').forEach(b => b.classList.toggle('on', b.dataset.p === p));

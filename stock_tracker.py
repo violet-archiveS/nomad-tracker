@@ -545,7 +545,7 @@ THEME_KEYWORDS = [
     ('조선', ['조선', '선박', 'lng선', '해양플랜트', '수주잔고', '크루즈']),
     ('우주·항공', ['우주', '위성', '발사체', '누리호', '항공', '스페이스x']),
     ('자율주행', ['자율주행', '로보택시', '전장', '모빌리티', 'adas']),
-    ('자동차', ['자동차', '현대차', '기아', '완성차']),
+    ('자동차', ['자동차', '완성차', '전기차']),
     ('엔터·게임', ['엔터', '게임', 'k팝', '웹툰', '콘텐츠', '드라마', '영화', '아이돌', '공연']),
     ('가상자산·스테이블코인', ['비트코인', '가상자산', '스테이블코인', '블록체인', '암호화폐', '디지털자산', '코인']),
     ('정책·정치', ['정책', '국회', '법안', '규제', '대통령', '특별법', '예산', '관세', '정치', '공약']),
@@ -554,6 +554,24 @@ THEME_KEYWORDS = [
     ('철강·원자재', ['철강', '구리', '니켈', '원자재', '광산', '희토류']),
     ('태양광·신재생', ['태양광', '풍력', '수소', '신재생', '연료전지']),
 ]
+
+ROUNDUP_HINTS = ('코스피', '코스닥')
+
+
+def _is_roundup_title(title):
+    """시장 전체를 훑는 기사(지수 마감, 외국인/기관 순매수 등)인지.
+
+    이런 제목에는 다른 종목 이름이 함께 나와 엉뚱한 종목이 테마에 끼기 쉽다
+    (예: '코스피 하락…삼성바이오로직스 상승·SK스퀘어 하락' → SK스퀘어가 바이오 테마로).
+    테마 근거로는 쓰지 않는다.
+    """
+    t = str(title or '')
+    if any(w in t for w in ROUNDUP_HINTS) and '%' in t:
+        return True
+    if ('외국인' in t or '기관' in t) and ('순매수' in t or '순매도' in t):
+        return True
+    return False
+
 
 def _theme_members(codes, by_code):
     members = [by_code[c] for c in codes if c in by_code]
@@ -583,10 +601,12 @@ def _theme_label_from_title(title):
     if '테마' not in t:
         return None
     head = t.split('테마')[0]
+    # 괄호 안 부연(예: 'HBM(고대역폭메모리)', '기판(FC-BGA/PCB)')은 먼저 지운다.
+    # 괄호 안에 '-'가 있으면 아래 rsplit이 엉뚱한 곳에서 잘리기 때문.
+    head = re.sub(r'\([^)]*\)', '', head)
     if '-' not in head:
         return None
     label = head.rsplit('-', 1)[1]
-    label = re.sub(r'\(.*?\)', '', label).strip()          # 괄호 안 부연 제거
     label = label.replace('_주요종목', '').replace('_', ' ').strip()
     label = re.sub(r'^\d{4}\s*(상반기|하반기)\s*', '', label)  # '2026 하반기 신규상장'
     if not (2 <= len(label) <= 20):
@@ -622,13 +642,23 @@ def extract_themes(stocks, limit=5, min_count=2, min_amount=700):
     if not stocks:
         return []
     by_code = {str(s['code']): s for s in stocks}
-    titles = {code: [(n.get('title') or '') for n in (s.get('news') or [])]
+    titles = {code: [t for t in ((n.get('title') or '') for n in (s.get('news') or []))
+                     if not _is_roundup_title(t)]
               for code, s in by_code.items()}
     texts = {code: ' '.join(t).lower() for code, t in titles.items()}
 
+    # 사전 테마는 종목명을 지운 제목으로 맞춘다.
+    # ('삼성바이오로직스'의 '바이오'가 SK스퀘어를 바이오 테마로 끌어오는 걸 막는다)
+    names = sorted({str(s['name']).lower() for s in stocks}, key=len, reverse=True)
+    masked = {}
+    for code, text in texts.items():
+        for n in names:
+            text = text.replace(n, ' ')
+        masked[code] = text
+
     raw = []
     for name, kws in THEME_KEYWORDS:
-        codes = [c for c, t in texts.items() if t and any(k in t for k in kws)]
+        codes = [c for c, t in masked.items() if t and any(k in t for k in kws)]
         if len(codes) >= min_count:
             raw.append((0, name, codes))  # 0 = 사전 테마(동점이면 우선)
     for label, code_set in _theme_labels(titles).items():

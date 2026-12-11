@@ -710,9 +710,12 @@ function buildChart() {
   bind(volChart, chart);
 
   // 크로스헤어 동기화 + 범례
+  // 포인터가 차트 위에 있을 때(param.point)만 크로스헤어를 맞춘다.
+  // setCrosshairPosition으로 생기는 이벤트에는 point가 없어서, 그걸로 다시
+  // 맞추면 엉뚱한 시점에 크로스헤어가 남는 일이 생긴다.
   const onMove = (param) => {
-    if (!param || !param.time) {
-      updateLegend(curRows ? curRows.length - 1 : -1);
+    if (!param || !param.time || !param.point) {
+      if (!crossSyncing) updateLegend(curRows ? curRows.length - 1 : -1);
       return;
     }
     const t = typeof param.time === 'string' ? param.time
@@ -815,6 +818,9 @@ function applyPeriod(period) {
 
   chart.timeScale().fitContent();
   volChart.timeScale().fitContent();
+  crossSyncing = true;
+  try { chart.clearCrosshairPosition(); volChart.clearCrosshairPosition(); } catch (e) {}
+  crossSyncing = false;
   updateLegend(curRows.length - 1, true);
 }
 

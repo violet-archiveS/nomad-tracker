@@ -38,7 +38,7 @@ def fill(date, with_market=True):
     st.attach_history_metrics(stocks, date)
     st.attach_same_material_events(stocks, date)
     if with_market or not payload.get('market_summary'):
-        payload['market_summary'] = st.get_market_summary(date)
+        payload['market_summary'] = st.get_market_summary(date, stocks)
     payload.pop('themes', None)
     payload['stocks'] = stocks
     with open(path, 'w', encoding='utf-8') as f:

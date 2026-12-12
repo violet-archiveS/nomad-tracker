@@ -18,11 +18,12 @@
   .search-row { position: relative; margin-top: 8px; display: flex; gap: 6px; }
   .search-row input { flex: 1; min-width: 0; padding-right: 34px; }
   .search-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: none; background: none; font-size: 15px; color: #868e96; cursor: pointer; padding: 2px 6px; display: none; }
-  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 16px; }
-  .mc { background: #fff; border-radius: 10px; padding: 14px; border: 1px solid #e9ecef; }
-  .mc-label { font-size: 11px; color: #868e96; margin-bottom: 4px; }
-  .mc-val { font-size: 22px; font-weight: 600; }
-  .mc-sub { font-size: 10px; color: #adb5bd; margin-top: 2px; }
+  /* 상단 요약 카드: 제목줄(옅은 회색) 위, 숫자 아래. 한 줄 4칸에 들어가게 컴팩트하게. */
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 10px 16px 4px; }
+  .mc { background: #fff; border-radius: 9px; padding: 7px 10px 8px; border: 1px solid #e9ecef; min-width: 0; }
+  .mc-label { font-size: 11px; line-height: 1.2; font-weight: 500; color: #adb5bd; letter-spacing: -0.1px; }
+  .mc-label .cond { color: #ced4da; }
+  .mc-val { font-size: 19px; line-height: 1.15; font-weight: 700; margin-top: 1px; letter-spacing: -0.4px; }
   .up { color: #e03131; }
   .down { color: #1971c2; }
   .section { padding: 0 16px 12px; }
@@ -60,6 +61,7 @@
   .b-hot { background: #fff4e6; color: #d9480f; }
   .b-purple { background: #f3f0ff; color: #6741d9; }
   .b-amber { background: #fff9db; color: #b08d00; }
+  .b-pink { background: #fdf2f8; color: #be185d; }
   .b-teal { background: #e6fcf5; color: #0b7285; }
 
   /* 날짜별 시장 시황 */
@@ -74,6 +76,13 @@
   .mkt-idx .c { font-size: 11px; font-weight: 700; }
   .mkt-summary { font-size: 12px; color: #495057; margin-top: 10px; line-height: 1.55; }
   .mkt-summary:empty { display: none; }
+  /* 필터 통과 상승 종목의 공통 재료 */
+  .mkt-rising { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #e9ecef; }
+  .mkt-rising:empty { display: none; }
+  .mr-label { display: block; font-size: 10px; color: #868e96; margin-bottom: 5px; }
+  .mr-chips { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+  .mr-chip { font-size: 11px; font-weight: 600; background: #f8f9fa; border: 1px solid #f1f3f5; color: #343a40; border-radius: 10px; padding: 2px 8px; }
+  .mr-chip b { color: #e03131; font-weight: 700; margin-left: 1px; }
   .mkt-news { margin-top: 8px; border-top: 1px dashed #e9ecef; padding-top: 8px; }
   .mkt-news-item { font-size: 13px; line-height: 1.45; margin-bottom: 6px; }
   .mkt-news-item:last-child { margin-bottom: 0; }
@@ -147,7 +156,11 @@
   .chart-note { font-size: 10px; color: #adb5bd; margin-top: 8px; text-align: right; }
 
   @media (max-width: 480px) {
-    .metrics { grid-template-columns: repeat(2, 1fr); }
+    /* 375px에서도 4칸 한 줄 — 글자만 더 줄여 한 줄 높이를 낮춘다. */
+    .metrics { grid-template-columns: repeat(4, 1fr); gap: 5px; padding: 8px 10px 2px; }
+    .mc { padding: 6px 6px 7px; border-radius: 8px; }
+    .mc-label { font-size: 9px; line-height: 1.15; }
+    .mc-val { font-size: 15px; margin-top: 2px; }
     .card-mid { grid-template-columns: repeat(2, 1fr); }
     .chart-canvas { height: 205px; }
     .vol-canvas { height: 56px; }
@@ -175,10 +188,10 @@
 </div>
 
 <div class="metrics">
-  <div class="mc"><div class="mc-label">조회 종목수</div><div class="mc-val" id="mTotal">—</div><div class="mc-sub">시가총액 필터</div></div>
-  <div class="mc"><div class="mc-label">상한가</div><div class="mc-val up" id="mUpper">—</div><div class="mc-sub">29.5% 이상</div></div>
-  <div class="mc"><div class="mc-label">거래량 급등</div><div class="mc-val" id="mVol">—</div><div class="mc-sub">1천만주 이상</div></div>
-  <div class="mc"><div class="mc-label">거래대금 급등</div><div class="mc-val" id="mAmt">—</div><div class="mc-sub">500억 이상</div></div>
+  <div class="mc"><div class="mc-label">조회 종목수 <span class="cond">· 시총 1,000억↑</span></div><div class="mc-val" id="mTotal">—</div></div>
+  <div class="mc"><div class="mc-label">상한가 <span class="cond">· +29.5%↑</span></div><div class="mc-val up" id="mUpper">—</div></div>
+  <div class="mc"><div class="mc-label">거래량 급등 <span class="cond">· 1천만주↑</span></div><div class="mc-val" id="mVol">—</div></div>
+  <div class="mc"><div class="mc-label">거래대금 급등 <span class="cond">· 500억↑</span></div><div class="mc-val" id="mAmt">—</div></div>
 </div>
 
 <div class="section" id="marketSection" style="display:none;">
@@ -189,6 +202,7 @@
   <div class="mkt-card">
     <div class="mkt-indices" id="mktIndices"></div>
     <div class="mkt-summary" id="mktSummary"></div>
+    <div class="mkt-rising" id="mktRising"></div>
     <div class="mkt-news" id="mktNews"></div>
   </div>
 </div>
@@ -289,7 +303,7 @@
       <div id="chartEl" class="chart-canvas"></div>
       <div id="volEl" class="vol-canvas"></div>
       <div class="ma-toggles" id="maToggles"></div>
-      <div class="chart-note">일봉 · 이동평균선은 종가 기준 · 거래량은 하단 막대 · MA100=중기 추세, MA224=장기 추세(최종 보스)<br>배경 기둥: 빨강=상한가(전일 종가 대비 +29.5%↑) · 노랑=거래량 1,000만주↑ · 파랑=거래대금 500억원↑(종가×거래량)<br>날짜의 1/3 넘게 해당하는 조건은 배경이 덮여 24/24처럼 일수로만 보여줘요.</div>
+      <div class="chart-note">일봉 · 이동평균선은 종가 기준 · 거래량은 하단 막대 · MA100=중기 추세, MA224=장기 추세(최종 보스)<br>배경 기둥: 빨강=상한가(전일 종가 대비 +29.5%↑) · 파랑=거래량 1,000만주↑ · 분홍=150억봉 · 노랑=500억봉<br>150억봉·500억봉은 거래대금(종가×거래량) 150억/500억 이상이면서 종가≥시가×1.09·고가≥전일종가×1.15·고가≥저가×1.15를 모두 만족한 날<br>날짜의 1/3 넘게 해당하는 조건은 배경이 덮여 24/24처럼 일수로만 보여줘요.</div>
     </div>
     <div id="chartMsg" class="chart-msg"></div>
   </div>
@@ -325,6 +339,10 @@ function esc(s) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 function fmtDate(d) { return d.slice(0, 4) + '.' + d.slice(4, 6) + '.' + d.slice(6, 8); }
+function fmtEok(v) {
+  const eok = Number(v) / 1e8;
+  return (eok >= 1000 ? Math.round(eok).toLocaleString('ko-KR') : eok.toFixed(1)) + '억';
+}
 function fmtDot(d) { return d.replace(/-/g, '.'); }
 function won(v) { return Number(v).toLocaleString('ko-KR') + '원'; }
 function num(v) { return Number(v).toLocaleString('ko-KR'); }
@@ -488,6 +506,47 @@ function fmtIdx(v) {
   return n.toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+/* data/{date}.json 의 market_summary 에 rising_materials 가 없는 예전 날짜는
+   지금 화면의 종목(필터 통과 목록)에서 같은 식으로 세어 보여준다. */
+function risingFromStocks(stocks) {
+  const counts = {};
+  let risingCount = 0;
+  (stocks || []).forEach(s => {
+    const chg = Number(s.change);
+    if (!(chg > 0)) return;
+    risingCount++;
+    const seen = new Set();
+    (s.today_materials || []).forEach(m => {
+      if (seen.has(m)) return;
+      seen.add(m);
+      counts[m] = (counts[m] || 0) + 1;
+    });
+  });
+  const items = Object.keys(counts)
+    .map(k => ({ label: k, count: counts[k] }))
+    .sort((a, b) => b.count - a.count || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0))
+    .slice(0, 6);
+  return { rising_stock_count: risingCount, items };
+}
+
+function renderRising(ms) {
+  const el = document.getElementById('mktRising');
+  if (!el) return;
+  let items = Array.isArray(ms.rising_materials) ? ms.rising_materials : null;
+  let count = typeof ms.rising_stock_count === 'number' ? ms.rising_stock_count : null;
+  if (!items) {
+    const calc = risingFromStocks(allStocks);
+    items = calc.items;
+    if (count === null) count = calc.rising_stock_count;
+  }
+  if (!items.length) {
+    el.innerHTML = count ? `<span class="mr-label">필터 통과 상승 종목 ${count}개 · 뉴스에서 뽑힌 공통 재료는 없어</span>` : '';
+    return;
+  }
+  el.innerHTML = `<span class="mr-label">필터 통과 상승 종목 ${count === null ? '' : count + '개'}가 같이 오른 재료 (건수)</span>`
+    + `<div class="mr-chips">${items.map(m => `<span class="mr-chip">${esc(m.label)}<b>${m.count}</b></span>`).join('')}</div>`;
+}
+
 function renderMarket(date) {
   const sec = document.getElementById('marketSection');
   const ms = marketSummary || {};
@@ -499,6 +558,7 @@ function renderMarket(date) {
     return;
   }
   sec.style.display = '';
+  renderRising(ms);
 
   document.getElementById('mktIndices').innerHTML = indices.map(i => {
     const chg = i.change_pct;
@@ -562,7 +622,7 @@ function render() {
         d2 ? `D+2 ${d2.keep ? '종가 유지' : '종가 미달'}` : '',
         '3일차 이후는 추적을 멈춘다',
       ].filter(Boolean).join(' / ');
-      badges += `<span class="badge ${s.is_500b ? 'b-red' : 'b-hot'}" title="${esc(tip)}">${kind} D+${s.candle_day}</span>`;
+      badges += `<span class="badge ${s.is_500b ? 'b-amber' : 'b-pink'}" title="${esc(tip)}">${kind} D+${s.candle_day}</span>`;
     }
     // 224-100 추세전환: 돌파·갭돌파·224와 100 사이 구간·지지·저항
     if (s.ma224_state && s.ma224_state !== '224 위' && s.ma224_state !== '224 아래') {
@@ -676,36 +736,66 @@ const MA_DEFS = [
 ];
 const maVisible = { ma5: true, ma20: true, ma60: true, ma100: false, ma120: true, ma224: true };
 
-/* 급등 하이라이트: 상한가 / 거래량 1,000만주 / 거래대금 500억.
-   캔들 뒤 배경에 그날 세로 기둥으로 칠한다(숨긴 가격축을 쓰는 히스토그램 두 겹). 기본 모두 켜짐. */
+/* 급등 하이라이트: 상한가 / 1,000만주 / 150억봉 / 500억봉.
+   캔들 뒤 배경에 그날 세로 기둥으로 칠한다(숨긴 가격축을 쓰는 히스토그램 두 겹). 기본 모두 켜짐.
+   150억봉·500억봉은 책의 4조건(거래대금 + 종가≥시가×1.09 + 고가≥전일종가×1.15 + 고가≥저가×1.15)을
+   모두 만족한 날만이고, 거래대금은 종가×거래량으로 카드 배지(stock_tracker._candle_kind)와 같은 식이다.
+   거래대금만 넘는 날은 봉으로 치지 않는다 — 예전 '500억+' 하이라이트가 150억봉·무조건과 섞이던 문제. */
 const MK_DEFS = [
   { key: 'upper', label: '상한가', color: '#ef4444', tint: 'rgba(239, 68, 68, 0.22)', desc: '전일 종가 대비 +29.5% 이상' },
-  { key: 'vol', label: '1천만주+', color: '#eab308', tint: 'rgba(250, 204, 21, 0.28)', desc: '거래량 1,000만주 이상' },
-  { key: 'amt', label: '500억+', color: '#3b82f6', tint: 'rgba(59, 130, 246, 0.18)', desc: '거래대금 500억원 이상(종가×거래량)' },
+  { key: 'vol', label: '1천만주+', color: '#3b82f6', tint: 'rgba(59, 130, 246, 0.22)', desc: '거래량 1,000만주 이상' },
+  { key: 'c150', label: '150억봉', color: '#ec4899', tint: 'rgba(236, 72, 153, 0.24)', desc: '종가×거래량 150억~500억 + 종가≥시가×1.09 + 고가≥전일종가×1.15 + 고가≥저가×1.15' },
+  { key: 'c500', label: '500억봉', color: '#eab308', tint: 'rgba(234, 179, 8, 0.32)', desc: '거래대금 500억 이상 + 종가≥시가×1.09 + 고가≥전일종가×1.15 + 고가≥저가×1.15' },
 ];
-const mkVisible = { upper: true, vol: true, amt: true };
+const MK_TINT = Object.fromEntries(MK_DEFS.map(d => [d.key, d.tint]));
+const mkVisible = { upper: true, vol: true, c150: true, c500: true };
 const MK_UPPER_PCT = 29.5;
 const MK_VOL_MIN = 10000000;
-const MK_AMT_MIN = 50000000000;
+const MK_CANDLE_150 = 15000000000;   // 150억원
+const MK_CANDLE_500 = 50000000000;   // 500억원
+const MK_BODY_MIN = 1.09;            // 종가 ≥ 시가×1.09
+const MK_HIGH_VS_PREV = 1.15;        // 고가 ≥ 전일종가×1.15
+const MK_HIGH_VS_LOW = 1.15;         // 고가 ≥ 저가×1.15
 let mkCounts = null;
 let mkTotal = 0;                    // 지금 보고 있는 기간의 날짜 수
-let mkDense = { upper: false, vol: false, amt: false };
+let mkDense = { upper: false, vol: false, c150: false, c500: false };
 
-/* 그날(curRows[idx])이 어느 조건에 해당하는지. 전일 종가가 없으면 상한가는 판정하지 않는다. */
+/* 그날(curRows[idx])이 어느 조건에 해당하는지. 전일 종가가 없으면 상한가는 판정하지 않는다.
+   c150·c500은 책의 4조건을 모두 만족한 날만 true라서, 둘이 동시에 true일 수는 없다. */
+function bookKind(idx) {
+  if (!curRows || idx < 1 || idx >= curRows.length) return null;
+  const r = curRows[idx], p = curRows[idx - 1];
+  const prevClose = Number(p[4]);
+  const o = Number(r[1]), h = Number(r[2]), l = Number(r[3]), c = Number(r[4]), v = Number(r[5]);
+  if (!(o > 0 && prevClose > 0 && c > 0)) return null;
+  if (c < o * MK_BODY_MIN) return null;
+  if (h < prevClose * MK_HIGH_VS_PREV) return null;
+  if (h < l * MK_HIGH_VS_LOW) return null;
+  const amount = c * v;
+  if (amount >= MK_CANDLE_500) return '500';
+  if (amount >= MK_CANDLE_150) return '150';
+  return null;
+}
+
 function dayFlags(idx) {
-  if (!curRows || idx < 0 || idx >= curRows.length) return { upper: false, vol: false, amt: false };
+  const none = { upper: false, vol: false, c150: false, c500: false, kind: null, amount: 0 };
+  if (!curRows || idx < 0 || idx >= curRows.length) return none;
   const r = curRows[idx];
   const p = idx > 0 ? curRows[idx - 1] : null;
+  const kind = bookKind(idx);
   return {
-    upper: !!p && p[4] > 0 && (r[4] - p[4]) / p[4] * 100 >= MK_UPPER_PCT,
+    upper: !!p && Number(p[4]) > 0 && (Number(r[4]) - Number(p[4])) / Number(p[4]) * 100 >= MK_UPPER_PCT,
     vol: Number(r[5]) >= MK_VOL_MIN,
-    amt: r[4] * Number(r[5]) >= MK_AMT_MIN,
+    c150: kind === '150',
+    c500: kind === '500',
+    kind,
+    amount: Number(r[4]) * Number(r[5]),
   };
 }
 
 function renderMkToggles(counts) {
   if (counts) mkCounts = counts;
-  const c = mkCounts || { upper: 0, vol: 0, amt: 0 };
+  const c = mkCounts || { upper: 0, vol: 0, c150: 0, c500: 0 };
   // 그 기간 날짜의 1/3 넘게 해당해 배경을 칠하지 않는 조건은 "24/24"처럼 일수로 보여준다.
   document.getElementById('mkToggles').innerHTML = MK_DEFS.map(d => {
     const n = c[d.key] || 0;
@@ -731,29 +821,32 @@ function applyHighlights() {
   const startIdx = rowIndex[periodRows[0][0]];
   if (startIdx === undefined) { renderMkToggles(); return; }
 
-  const counts = { upper: 0, vol: 0, amt: 0 };
+  const counts = { upper: 0, vol: 0, c150: 0, c500: 0 };
   const flags = [];
   for (let i = startIdx; i < curRows.length; i++) {
     const f = dayFlags(i);
     flags.push(f);
     if (f.upper) counts.upper++;
     if (f.vol) counts.vol++;
-    if (f.amt) counts.amt++;
+    if (f.c150) counts.c150++;
+    if (f.c500) counts.c500++;
   }
   mkCounts = counts;
   const n = flags.length;
   const dense = k => n >= 10 && counts[k] / n > 1 / 3;
   mkTotal = n;
-  mkDense = { upper: dense('upper'), vol: dense('vol'), amt: dense('amt') };
-  const on = { upper: mkVisible.upper, vol: mkVisible.vol && !mkDense.vol, amt: mkVisible.amt && !mkDense.amt };
+  mkDense = { upper: dense('upper'), vol: dense('vol'), c150: dense('c150'), c500: dense('c500') };
+  const on = { upper: mkVisible.upper, vol: mkVisible.vol && !mkDense.vol,
+               c150: mkVisible.c150 && !mkDense.c150, c500: mkVisible.c500 && !mkDense.c500 };
 
-  const volData = [];     // 거래량·거래대금 층 (아래)
+  const volData = [];     // 500억봉 > 150억봉 > 1,000만주 순으로 한 색만 (아래 층)
   const upperData = [];   // 상한가 층 (위에 한 번 더 덧칠)
   flags.forEach((f, j) => {
     const time = curRows[startIdx + j][0];
-    if (on.vol && f.vol) volData.push({ time, value: 1, color: MK_DEFS[1].tint });
-    else if (on.amt && f.amt) volData.push({ time, value: 1, color: MK_DEFS[2].tint });
-    if (on.upper && f.upper) upperData.push({ time, value: 1, color: MK_DEFS[0].tint });
+    if (on.c500 && f.c500) volData.push({ time, value: 1, color: MK_TINT.c500 });
+    else if (on.c150 && f.c150) volData.push({ time, value: 1, color: MK_TINT.c150 });
+    else if (on.vol && f.vol) volData.push({ time, value: 1, color: MK_TINT.vol });
+    if (on.upper && f.upper) upperData.push({ time, value: 1, color: MK_TINT.upper });
   });
   series.hlVol.setData(volData);
   series.hlUpper.setData(upperData);
@@ -803,7 +896,7 @@ function destroyCharts() {
   periodRows = [];
   mkCounts = null;
   mkTotal = 0;
-  mkDense = { upper: false, vol: false, amt: false };
+  mkDense = { upper: false, vol: false, c150: false, c500: false };
   if (document.getElementById('mkToggles')) renderMkToggles();
 }
 
@@ -1144,15 +1237,16 @@ function updateLegend(idx, withRange) {
   const prev = idx > 0 ? curRows[idx - 1] : null;
   const chg = prev ? (r[4] - prev[4]) / prev[4] * 100 : 0;
   const cls = chg > 0 ? 'up' : chg < 0 ? 'down' : '';
+  const dfl = dayFlags(idx);
   let html = `<span class="lg-date">${fmtDot(r[0])}</span>`
     + `<span><b>${won(r[4])}</b></span>`
     + `<span class="${cls}">${chg > 0 ? '+' : ''}${chg.toFixed(2)}%</span>`
     + `<span class="lg-dim">시 ${num(r[1])} · 고 ${num(r[2])} · 저 ${num(r[3])}</span>`
-    + `<span class="lg-dim">거래량 ${num(r[5])}</span>`;
-  const dfl = dayFlags(idx);
-  if (dfl.upper) html += '<span class="lg-tag" style="background:#fee2e2;color:#dc2626">상한가</span>';
-  if (dfl.vol) html += '<span class="lg-tag" style="background:#fef3c7;color:#b45309">1,000만주+</span>';
-  if (dfl.amt) html += '<span class="lg-tag" style="background:#dbeafe;color:#1d4ed8">500억+</span>';
+    + `<span class="lg-dim">거래량 ${num(r[5])} · 거래대금 ${fmtEok(dfl.amount)}</span>`;
+  if (dfl.upper) html += '<span class="lg-tag" style="background:#fee2e2;color:#b91c1c">상한가</span>';
+  if (dfl.vol) html += '<span class="lg-tag" style="background:#dbeafe;color:#1d4ed8">1,000만주+</span>';
+  if (dfl.kind === '150') html += '<span class="lg-tag" style="background:#fce7f3;color:#be185d">150억봉</span>';
+  if (dfl.kind === '500') html += '<span class="lg-tag" style="background:#fef9c3;color:#a16207">500억봉</span>';
   if (withRange && periodRows.length > 1) {
     const f = periodRows[0][4];
     const range = f ? (r[4] - f) / f * 100 : 0;

@@ -228,15 +228,18 @@ def book_candle_codes(df):
     """오늘 책의 150억봉·500억봉 4조건을 만족한 종목 코드 집합(수집 대상 확장용).
 
     ①거래대금 150억 이상 ②종가 ≥ 시가×1.09 ③고가 ≥ 전일종가×1.15 ④고가 ≥ 저가×1.15.
-    KRX 일별 목록에 시·고·저·거래대금이 있으면 그대로 쓴다(전일 종가는 등락률로 되돌려 계산).
+    거래대금은 카드 배지·차트와 같은 값(종가 × 거래량)을 쓴다. KRX의 Amount(실제 체결
+    금액)를 쓰면 경계값에서 카드 배지와 어긋나 '150억봉' 필터에 걸렸는데 배지가 없는
+    종목이 생긴다.
     """
     if not all(c in df.columns for c in ('Open', 'High', 'Low')):
         return set()
     pct = df['change_pct'].fillna(0)
     prev = df['price'] / (1 + pct / 100)
     prev = prev.replace([float('inf'), float('-inf')], 0).fillna(0)
+    amount = df['price'].fillna(0) * df['volume'].fillna(0)   # 종가 × 거래량(주)
     ok = (
-        (df['amount_억'] >= CANDLE_150_EOK / 1e8)
+        (amount >= CANDLE_150_EOK)
         & (df['price'] >= df['Open'] * CANDLE_MIN_BODY)
         & (df['High'] >= prev * CANDLE_HIGH_VS_PREV)
         & (df['High'] >= df['Low'] * CANDLE_HIGH_VS_LOW)
@@ -542,17 +545,15 @@ def _ma_states(rows, min_rows=MA_MIN_ROWS, window=POS_WINDOW):
 
 
 def _row_amount(rows, i):
-    """i일의 거래대금(원). 7번째 값이 있으면 그대로, 없으면 (고+저+종)/3 × 거래량으로 근사."""
+    """i일의 거래대금(원) = 종가 × 거래량.
+
+    예전에는 7번째 값이 없을 때 (고+저+종)/3 × 거래량으로 근사했는데, 그 값이 종가×거래량보다
+    몇 % 커서 150억·500억 경계에서 판정이 뒤집혔다(실측 16일: 종가×거래량은 150억을 넘는데
+    근사값이 150억 미만). 카드 배지는 이 함수를, 차트는 종가×거래량을 쓰고 있어서 서로도
+    어긋났기 때문에 한 가지 식으로 통일한다.
+    """
     r = rows[i]
-    if len(r) >= 7 and r[6]:
-        try:
-            v = float(r[6])
-            if v > 0:
-                return v
-        except (TypeError, ValueError):
-            pass
-    high, low, close = float(r[2]), float(r[3]), float(r[4])
-    return (high + low + close) / 3.0 * float(r[5])
+    return float(r[4]) * float(r[5])
 
 
 def _candle_kind(rows, i):
@@ -1118,8 +1119,31 @@ def get_market_news(date_str, limit=4):
     return picked
 
 
-def get_market_summary(date_str):
-    """data/{date}.json 의 market_summary — 지수·마감 뉴스·한 줄 요약."""
+def rising_material_counts(stocks, limit=6):
+    """필터를 통과해 상승 마감한 종목(change > 0)들의 today_materials 집계.
+
+    '오늘 시장이 왜 올랐나'가 아니라 '우리 필터에 걸린 종목들이 무슨 재료로 올랐나'를
+    보여주기 위한 값이라, 시황 뉴스의 섹터와 따로 센다. 한 종목이 같은 재료를 두 번
+    세지 않도록 재료 목록은 중복을 지우고 센다.
+    """
+    counts, rising = {}, 0
+    for s in stocks or []:
+        try:
+            chg = float(s.get('change'))
+        except (TypeError, ValueError):
+            chg = 0.0
+        if chg <= 0:
+            continue
+        rising += 1
+        for label in dict.fromkeys(s.get('today_materials') or []):
+            counts[label] = counts.get(label, 0) + 1
+    items = [{'label': k, 'count': v}
+             for k, v in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))][:limit]
+    return {'rising_stock_count': rising, 'items': items}
+
+
+def get_market_summary(date_str, stocks=None):
+    """data/{date}.json 의 market_summary — 지수·마감 뉴스·한 줄 요약 + 상승 종목 공통 재료."""
     indices = get_index_quotes(date_str)
     news = get_market_news(date_str)
 
@@ -1156,14 +1180,21 @@ def get_market_summary(date_str):
         parts.append('·'.join(dict.fromkeys(flow)))
     summary = ' · '.join(parts)
 
+    rising = rising_material_counts(stocks) if stocks is not None else {
+        'rising_stock_count': None, 'items': []}
+    top_rising = '·'.join(f"{m['label']}({m['count']})" for m in rising['items'][:4])
+
     print(f"✓ 시장 시황: 지수 {len(indices)}개 / 마감 뉴스 {len(news)}건"
-          + (f" / 재료 {', '.join(sectors)}" if sectors else ''))
+          + (f" / 재료 {', '.join(sectors)}" if sectors else '')
+          + (f" / 상승종목 재료 {top_rising}" if top_rising else ''))
     return {
         'indices': indices,
         'summary': summary,
         'sectors': sectors,
         'flows': list(dict.fromkeys(flow)),
         'news': news,
+        'rising_stock_count': rising['rising_stock_count'],
+        'rising_materials': rising['items'],
     }
 
 
@@ -1396,7 +1427,7 @@ def run(date_str=None, push=True):
     attach_same_material_events(stocks, date)
 
     # 날짜별 시장 시황 (코스피·코스닥 지수 + 마감 시황 뉴스 + 한 줄 요약)
-    market_summary = get_market_summary(date)
+    market_summary = get_market_summary(date, stocks)
 
     # JSON 저장
     os.makedirs('data', exist_ok=True)

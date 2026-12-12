@@ -700,6 +700,20 @@ def compute_history_metrics(rows, as_of=None):
     cross224_gap_d = _days_back(gap224)
     cross100_d = _days_back(cross100)
 
+    # 마지막 돌파일과 그 직전 종가 — 배지 툴팁에서 '왜 224돌파인지'를 숫자로 확인할 수 있게.
+    cross224_date = cross100_date = None
+    cross224_prev_close = None
+    if cross224_d is not None:
+        j = n - 1 - cross224_d
+        if 0 <= j < n:
+            cross224_date = str(use[j][0])
+            if j > 0:
+                cross224_prev_close = float(use[j - 1][4])
+    if cross100_d is not None:
+        j = n - 1 - cross100_d
+        if 0 <= j < n:
+            cross100_date = str(use[j][0])
+
     ma224_state = None
     if ma224:
         if gap224[today]:
@@ -772,7 +786,10 @@ def compute_history_metrics(rows, as_of=None):
         'ma224_state': ma224_state,
         'cross224_d': cross224_d,
         'cross224_gap_d': cross224_gap_d,
+        'cross224_date': cross224_date,
+        'cross224_prev_close': round(cross224_prev_close, 2) if cross224_prev_close else None,
         'cross100_d': cross100_d,
+        'cross100_date': cross100_date,
         'is_turn224': bool(is_turn224),
         'trend_stage': trend_stage,
         'rsi14': round(rsi14, 1) if rsi14 is not None else None,
@@ -790,7 +807,8 @@ def compute_history_metrics(rows, as_of=None):
 
 
 METRIC_KEYS = ('ma_state', 'ma5', 'ma20', 'ma60', 'ma100', 'ma120', 'ma224',
-               'ma224_state', 'cross224_d', 'cross224_gap_d', 'cross100_d', 'is_turn224',
+               'ma224_state', 'cross224_d', 'cross224_gap_d', 'cross224_date',
+               'cross224_prev_close', 'cross100_d', 'cross100_date', 'is_turn224',
                'trend_stage', 'rsi14', 'rsi_state',
                'is_150b', 'is_500b', 'candle_day', 'candle_kind', 'candle_date',
                'candle_d1', 'candle_d2', 'geogam', 'geogam_d')

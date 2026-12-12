@@ -245,8 +245,8 @@
 <div class="section">
   <div class="filter-label" style="margin-bottom:6px;">책의 지표 (P0)</div>
   <div class="pill-group" id="bookFilter">
-    <button class="pill" data-f="candle" onclick="toggleFilter('candle')" title="150억봉·500억봉 4조건을 오늘 또는 1~2일 전에 만족한 종목">150억봉</button>
-    <button class="pill" data-f="turn224" onclick="toggleFilter('turn224')" title="224일선 돌파·갭돌파, 224-100 구간, 100일선 돌파">224일선 돌파·전환</button>
+    <button class="pill" data-f="candle" onclick="toggleFilter('candle')" title="150억봉·500억봉 4조건을 오늘 또는 1~2일 전에 만족한 종목">150·500억봉</button>
+    <button class="pill" data-f="turn224" onclick="toggleFilter('turn224')" title="224일선 돌파·갭돌파, 224-100 구간, 100일선 돌파를 D+0~2 이내에 만족한 종목">224·100일선 돌파</button>
     <button class="pill" data-f="geogam" onclick="toggleFilter('geogam')" title="거래량 급증 후 다음 날 거래량 급감 음봉(5일선 근처)">거감음봉</button>
     <button class="pill" data-f="rsi30" onclick="toggleFilter('rsi30')" title="RSI(14) 30 이하 과매도">RSI 30↓</button>
     <button class="pill" data-f="stage4" onclick="toggleFilter('stage4')" title="역배열→정배열 6단계 중 4단계 이상">정배열 4단계+</button>
@@ -585,6 +585,11 @@ function render() {
   document.getElementById('mVol').textContent = base.filter(s => s.volume >= 1000).length;
   document.getElementById('mAmt').textContent = base.filter(s => s.amount >= 500).length;
   document.getElementById('listCount').textContent = `${data.length} / ${base.length}종목`;
+  // 필터를 여러 개 켰을 때 '왜 이 종목이 남았나'를 알 수 있게 교집합임을 같이 적는다.
+  if (activeFilters.size > 1) {
+    document.getElementById('listCount').textContent +=
+      ` · 선택한 ${activeFilters.size}개 조건 모두 만족(AND)`;
+  }
 
   if (!data.length) {
     const emptyMsg = activeFilters.size > 1
@@ -628,10 +633,23 @@ function render() {
     if (s.ma224_state && s.ma224_state !== '224 위' && s.ma224_state !== '224 아래') {
       const turn = ['224갭돌파', '224돌파', '224-100'].indexOf(s.ma224_state) >= 0;
       const crossed = ['224갭돌파', '224돌파'].indexOf(s.ma224_state) >= 0;
-      const days = crossed && typeof s.cross224_d === 'number' && s.cross224_d > 0 ? ` D+${s.cross224_d}` : '';
+      const days = crossed && typeof s.cross224_d === 'number' ? ` D+${s.cross224_d}` : '';
       const tip = `224일선 ${s.ma224 ? num(s.ma224) + '원' : '—'} · 100일선 ${s.ma100 ? num(s.ma100) + '원' : '—'}`
-        + (typeof s.cross100_d === 'number' ? ` · 100일선 돌파 D+${s.cross100_d}` : '');
+        + (crossed && s.cross224_date
+          ? ` · ${fmtDot(s.cross224_date)} 종가가 224일선을 넘어섰다`
+            + (typeof s.cross224_prev_close === 'number' ? ` (직전 종가 ${num(s.cross224_prev_close)}원)` : '')
+          : '');
       badges += `<span class="badge ${turn ? 'b-purple' : 'b-gray'}" title="${esc(tip)}">${esc(s.ma224_state)}${days}</span>`;
+    }
+    // '224일선 돌파·전환' 필터는 D+0~2와 100일선 돌파까지 잡는다. 상태 배지가 224 위/아래로만
+    // 보이는 날에도 왜 이 필터에 걸렸는지 카드에서 바로 보이도록 이유를 따로 붙인다.
+    const c224d = typeof s.cross224_d === 'number' ? s.cross224_d : null;
+    if (c224d !== null && c224d <= 2 && ['224갭돌파', '224돌파'].indexOf(s.ma224_state) < 0) {
+      badges += `<span class="badge b-purple" title="${esc(`224일선 ${s.ma224 ? num(s.ma224) + '원' : '—'} · ${fmtDot(s.cross224_date || '')} 종가가 224일선을 넘어섰다 (D+${c224d})`)}">224돌파 D+${c224d}</span>`;
+    }
+    const c100d = typeof s.cross100_d === 'number' ? s.cross100_d : null;
+    if (c100d !== null && c100d <= 2) {
+      badges += `<span class="badge b-teal" title="${esc(`100일선 ${s.ma100 ? num(s.ma100) + '원' : '—'} 돌파 D+${c100d} — 224·100일선 전환 필터에 포함`)}">100일선 돌파 D+${c100d}</span>`;
     }
     // 역배열 → 정배열 6단계 (p.78~80)
     if (typeof s.trend_stage === 'number' && s.trend_stage >= 1) {
@@ -1243,7 +1261,7 @@ function updateLegend(idx, withRange) {
     + `<span><b>${won(r[4])}</b></span>`
     + `<span class="${cls}">${chg > 0 ? '+' : ''}${chg.toFixed(2)}%</span>`
     + `<span class="lg-dim">시 ${num(r[1])} · 고 ${num(r[2])} · 저 ${num(r[3])}</span>`
-    + `<span class="lg-dim">거래량 ${num(r[5])} · 거래대금 ${fmtEok(dfl.amount)}</span>`;
+    + `<span class="lg-dim">거래량 ${num(r[5])} · 종가×거래량 ${fmtEok(dfl.amount)}</span>`;
   if (dfl.upper) html += '<span class="lg-tag" style="background:#fee2e2;color:#b91c1c">상한가</span>';
   if (dfl.vol) html += '<span class="lg-tag" style="background:#dbeafe;color:#1d4ed8">1,000만주+</span>';
   if (dfl.kind === '150') html += '<span class="lg-tag" style="background:#fce7f3;color:#be185d">150억봉</span>';

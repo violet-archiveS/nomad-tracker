@@ -750,12 +750,14 @@ def compute_history_metrics(rows, as_of=None):
     is_150b = kinds[today] in ('150억', '500억')
     is_500b = kinds[today] == '500억'
     candle_day = candle_kind = candle_date = candle_d1 = candle_d2 = None
+    candle_amount = None
     for back in range(0, CANDLE_TRACK_DAYS + 1):
         i = today - back
         if i < 1:
             break
         if kinds[i]:
             candle_day, candle_kind, candle_date = back, kinds[i], str(use[i][0])
+            candle_amount = _row_amount(use, i)   # 카드 툴팁에서 종가×거래량을 확인할 수 있게
             candle_d1 = _follow_stats(use, i, i + 1)
             candle_d2 = _follow_stats(use, i, i + 2)
             break
@@ -799,6 +801,7 @@ def compute_history_metrics(rows, as_of=None):
         'candle_day': candle_day,
         'candle_kind': candle_kind,
         'candle_date': candle_date,
+        'candle_amount': int(round(candle_amount)) if candle_amount else None,
         'candle_d1': candle_d1,
         'candle_d2': candle_d2,
         'geogam': bool(geo_flags[today]),
@@ -811,7 +814,7 @@ METRIC_KEYS = ('ma_state', 'ma5', 'ma20', 'ma60', 'ma100', 'ma120', 'ma224',
                'cross224_prev_close', 'cross100_d', 'cross100_date', 'is_turn224',
                'trend_stage', 'rsi14', 'rsi_state',
                'is_150b', 'is_500b', 'candle_day', 'candle_kind', 'candle_date',
-               'candle_d1', 'candle_d2', 'geogam', 'geogam_d')
+               'candle_amount', 'candle_d1', 'candle_d2', 'geogam', 'geogam_d')
 
 
 def attach_history_metrics(stocks, date_str):

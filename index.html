@@ -621,8 +621,9 @@ function render() {
     if (typeof s.candle_day === 'number' && s.candle_day <= 2 && s.candle_kind) {
       const kind = s.candle_kind === '500억' ? '500억봉' : '150억봉';
       const d1 = s.candle_d1, d2 = s.candle_d2;
+      const amt = typeof s.candle_amount === 'number' ? `${fmtEok(s.candle_amount)} (종가×거래량)` : '';
       const tip = [
-        (s.candle_date || '') + ' ' + kind + ' 4조건 충족',
+        (s.candle_date || '') + ' ' + kind + ' 4조건 충족' + (amt ? ` · 거래대금 ${amt}` : ''),
         d1 ? `D+1 갭 ${d1.gap > 0 ? '+' : ''}${d1.gap}% · 고가 ${d1.high > 0 ? '+' : ''}${d1.high}% · ${d1.keep ? '종가 유지' : '종가 미달'}` : '',
         d2 ? `D+2 ${d2.keep ? '종가 유지' : '종가 미달'}` : '',
         '3일차 이후는 추적을 멈춘다',

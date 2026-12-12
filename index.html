@@ -20,10 +20,11 @@
   .search-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: none; background: none; font-size: 15px; color: #868e96; cursor: pointer; padding: 2px 6px; display: none; }
   /* 상단 요약 카드: 제목줄(옅은 회색) 위, 숫자 아래. 한 줄 4칸에 들어가게 컴팩트하게. */
   .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 10px 16px 4px; }
-  .mc { background: #fff; border-radius: 9px; padding: 7px 10px 8px; border: 1px solid #e9ecef; min-width: 0; }
-  .mc-label { font-size: 11px; line-height: 1.2; font-weight: 500; color: #adb5bd; letter-spacing: -0.1px; }
-  .mc-label .cond { color: #ced4da; }
-  .mc-val { font-size: 19px; line-height: 1.15; font-weight: 700; margin-top: 1px; letter-spacing: -0.4px; }
+  /* 상단 요약 카드: 1줄 제목 → 2줄 괄호 조건 → 3줄 숫자 고정 */
+  .mc { background: #fff; border-radius: 9px; padding: 7px 10px 8px; border: 1px solid #e9ecef; min-width: 0; display: flex; flex-direction: column; }
+  .mc-label { font-size: 11px; line-height: 1.2; font-weight: 500; color: #adb5bd; letter-spacing: -0.1px; white-space: nowrap; }
+  .mc-cond { font-size: 10px; line-height: 1.2; font-weight: 500; color: #ced4da; margin-top: 1px; letter-spacing: -0.2px; white-space: nowrap; }
+  .mc-val { font-size: 19px; line-height: 1.15; font-weight: 700; margin-top: auto; padding-top: 2px; letter-spacing: -0.4px; }
   .up { color: #e03131; }
   .down { color: #1971c2; }
   .section { padding: 0 16px 12px; }
@@ -160,7 +161,8 @@
     .metrics { grid-template-columns: repeat(4, 1fr); gap: 5px; padding: 8px 10px 2px; }
     .mc { padding: 6px 6px 7px; border-radius: 8px; }
     .mc-label { font-size: 9px; line-height: 1.15; }
-    .mc-val { font-size: 15px; margin-top: 2px; }
+    .mc-cond { font-size: 8px; line-height: 1.15; margin-top: 2px; letter-spacing: -0.3px; }
+    .mc-val { font-size: 15px; padding-top: 2px; }
     .card-mid { grid-template-columns: repeat(2, 1fr); }
     .chart-canvas { height: 205px; }
     .vol-canvas { height: 56px; }
@@ -188,10 +190,10 @@
 </div>
 
 <div class="metrics">
-  <div class="mc"><div class="mc-label">조회 종목수 <span class="cond">· 시총 1,000억↑</span></div><div class="mc-val" id="mTotal">—</div></div>
-  <div class="mc"><div class="mc-label">상한가 <span class="cond">· +29.5%↑</span></div><div class="mc-val up" id="mUpper">—</div></div>
-  <div class="mc"><div class="mc-label">거래량 급등 <span class="cond">· 1천만주↑</span></div><div class="mc-val" id="mVol">—</div></div>
-  <div class="mc"><div class="mc-label">거래대금 급등 <span class="cond">· 500억↑</span></div><div class="mc-val" id="mAmt">—</div></div>
+  <div class="mc"><div class="mc-label">조회 종목수</div><div class="mc-cond">(시총 1,000억↑)</div><div class="mc-val" id="mTotal">—</div></div>
+  <div class="mc"><div class="mc-label">상한가</div><div class="mc-cond">(+29.5%↑)</div><div class="mc-val up" id="mUpper">—</div></div>
+  <div class="mc"><div class="mc-label">거래량 급등</div><div class="mc-cond">(1천만주↑)</div><div class="mc-val" id="mVol">—</div></div>
+  <div class="mc"><div class="mc-label">거래대금 급등</div><div class="mc-cond">(500억↑)</div><div class="mc-val" id="mAmt">—</div></div>
 </div>
 
 <div class="section" id="marketSection" style="display:none;">

@@ -216,15 +216,17 @@
   .rp-note { font-size: 11px; color: #495057; line-height: 1.6; background: #f8f9fa; border-radius: 9px; padding: 8px 10px; margin-top: 8px; }
   .rp-note div { margin-bottom: 3px; }
   .rp-note div:last-child { margin-bottom: 0; }
-  .rp-ihead { display: grid; grid-template-columns: 1fr 38px 44px 48px; gap: 4px; font-size: 9px; color: #adb5bd; padding-bottom: 5px; }
+  .rp-ihead { display: grid; grid-template-columns: 1fr 40px 48px 48px; gap: 5px; font-size: 9px; color: #adb5bd; padding-bottom: 5px; }
   .rp-ihead span:nth-child(n+2) { text-align: right; }
-  .rp-irow { display: grid; grid-template-columns: 1fr 38px 44px 48px; gap: 4px; align-items: center; font-size: 11px; padding: 6px 0; border-top: 1px solid #f1f3f5; }
+  .rp-irow { display: grid; grid-template-columns: 1fr 40px 48px 48px; gap: 5px; align-items: start; font-size: 11px; padding: 8px 0; border-top: 1px solid #f1f3f5; }
+  .rp-irow .v2 { padding-top: 1px; }
   .rp-irow .nm2 { min-width: 0; }
   .rp-irow .nm2 b { display: block; font-size: 12px; font-weight: 600; color: #1a1a1a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .rp-irow .nm2 i { font-style: normal; font-size: 10px; color: #adb5bd; }
   .rp-irow .v2 { text-align: right; font-weight: 700; }
   .rp-irow .v2 small { display: block; font-weight: 500; font-size: 9px; color: #adb5bd; }
-  .rp-wbar { margin-top: 3px; }
+  .rp-wbar { margin-top: 4px; height: 4px; }
+  .rp-irow .v2 small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .rp-loading { text-align: center; padding: 2.5rem; color: #868e96; font-size: 13px; }
 
   @media (max-width: 480px) {
@@ -245,7 +247,9 @@
     .rp-stats .val { font-size: 13px; }
     .rp-index .v, .rp-idx .v { font-size: 13px; }
     .rp-trait { grid-template-columns: 62px 1fr 30px; }
-    .rp-ihead, .rp-irow { grid-template-columns: 1fr 32px 40px 44px; }
+    .rp-ihead, .rp-irow { grid-template-columns: 1fr 32px 42px 42px; gap: 4px; }
+    .rp-irow { font-size: 10px; }
+    .rp-irow .v2 small { font-size: 8px; }
     .rp-row .t2 { font-size: 10px; }
     .pv-head select { flex: 1 1 100%; font-size: 12px; padding: 6px 8px; }
     .pv-tag { order: 2; }
@@ -1651,10 +1655,10 @@ function renderMonthly(p) {
 function renderQuarterly(p) {
   const months = (p.market || {}).months || [];
   const monthRows = months.map(m => `
-    <div class="rp-irow" style="grid-template-columns: 44px 1fr 60px;">
+    <div class="rp-irow" style="grid-template-columns: 44px 1fr 78px;">
       <div class="nm2"><b>${esc(m.label)}</b><i>${m.days}일</i></div>
       <div class="nm2"><b class="${pctCls(m.kospi_pct)}">${signedPct(m.kospi_pct, 1)}</b><i>${esc(m.regime)}${m.top_material ? ' · ' + esc(m.top_material) : ''}</i></div>
-      <div class="v2" style="font-size:10px;font-weight:600;color:#868e96;">${m.best_indicator ? esc(m.best_indicator) : '—'}<small>${m.best_win_rate == null ? '' : m.best_win_rate.toFixed(0) + '%'}</small></div>
+      <div class="v2" style="font-size:10px;font-weight:600;color:#495057;">${m.best_indicator ? esc(m.best_indicator) : '—'}<small>${m.best_win_rate == null ? '표본 부족' : '승률 ' + m.best_win_rate.toFixed(0) + '%'}</small></div>
     </div>`).join('');
   const allInds = (p.indicators || []).filter(i => i.n > 0);
   const shownInds = allInds.filter(i => i.done >= 3);
@@ -1662,8 +1666,8 @@ function renderQuarterly(p) {
     <div class="rp-irow">
       <div class="nm2"><b>${esc(i.label)}</b><i>${i.n}건 · ${i.stocks}종목</i></div>
       <div class="v2">${i.win_rate == null ? '—' : i.win_rate.toFixed(0) + '%'}<div class="rp-wbar rp-bar"><i style="width:${i.win_rate || 0}%"></i></div></div>
-      <div class="v2">${signedPct(i.avg_max, 1)}<small>평균 최고</small></div>
-      <div class="v2">${signedPct(i.avg_d5, 1)}<small>D+5 평균</small></div>
+      <div class="v2">${signedPct(i.avg_max, 1)}</div>
+      <div class="v2">${signedPct(i.avg_d5, 1)}</div>
     </div>`).join('');
   const peers = ((periodIdx && periodIdx.quarterly) || []).map(q => `
     <div class="rp-irow" style="grid-template-columns: 1fr 52px 52px 52px; ${q.key === p.key ? 'background:#f8f9fa;border-radius:8px;padding-left:6px;padding-right:6px;' : ''}">

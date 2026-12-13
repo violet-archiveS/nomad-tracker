@@ -12,7 +12,7 @@
 <script>
   const w = Math.min(600, Math.max(300, parseInt(location.hash.slice(1), 10) || 375));
   const f = document.createElement('iframe');
-  f.src = 'index.html';
+  f.src = 'index.html?v=' + Date.now();
   f.width = w;
   f.height = 860;
   document.body.appendChild(f);

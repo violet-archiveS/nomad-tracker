@@ -156,9 +156,79 @@
   .chart-msg { text-align: center; padding: 22px 10px; color: #868e96; font-size: 13px; line-height: 1.6; }
   .chart-note { font-size: 10px; color: #adb5bd; margin-top: 8px; text-align: right; }
 
+  /* ── 기간별(주·월·분기) 리포트 ───────────────────────────────────────── */
+  .view-tabs { display: flex; gap: 4px; margin-top: 10px; background: #f1f3f5; border-radius: 10px; padding: 3px; }
+  .vtab { flex: 1; font-size: 13px; font-weight: 600; padding: 7px 0; border: 0; background: none; color: #868e96; border-radius: 8px; cursor: pointer; font-family: inherit; -webkit-tap-highlight-color: transparent; }
+  .vtab.on { background: #fff; color: #1a1a1a; box-shadow: 0 1px 2px rgba(0,0,0,.07); }
+  body.pv .daily-only { display: none !important; }
+  .pv-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: #fff; border: 1px solid #e9ecef; border-radius: 10px; padding: 10px 12px; }
+  .pv-head select { flex: 1; min-width: 0; font-weight: 600; }
+  .pv-tag { font-size: 10px; font-weight: 700; border-radius: 10px; padding: 2px 7px; background: #fff9db; color: #b08d00; white-space: nowrap; }
+  .pv-tag.done { background: #f1f3f5; color: #868e96; }
+  .rp-card { background: #fff; border: 1px solid #e9ecef; border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+  .rp-card:last-child { margin-bottom: 0; }
+  .rp-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .rp-h b { font-size: 13px; font-weight: 700; }
+  .rp-h span { font-size: 10px; font-weight: 500; color: #adb5bd; text-align: right; }
+  .rp-lines { font-size: 12px; color: #495057; line-height: 1.6; }
+  .rp-lines div { margin-bottom: 4px; }
+  .rp-lines div:last-child { margin-bottom: 0; }
+  .rp-news { margin-top: 9px; border-top: 1px dashed #e9ecef; padding-top: 7px; }
+  .rp-news a { display: block; font-size: 12px; color: #228be6; text-decoration: none; line-height: 1.45; padding: 3px 0; }
+  .rp-news a:hover { text-decoration: underline; }
+  .rp-idx { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 9px; }
+  .rp-idx .cell { flex: 1 1 30%; min-width: 88px; background: #f8f9fa; border-radius: 9px; padding: 8px 9px; }
+  .rp-idx .n { font-size: 10px; color: #868e96; }
+  .rp-idx .v { font-size: 14px; font-weight: 700; letter-spacing: -0.2px; }
+  .rp-idx .c { font-size: 11px; font-weight: 700; }
+  .rp-idx .c.dim { color: #adb5bd; }
+  .rp-chips { display: flex; gap: 5px; flex-wrap: wrap; }
+  .rp-chip { font-size: 11px; background: #f8f9fa; border: 1px solid #f1f3f5; border-radius: 10px; padding: 3px 8px; color: #343a40; white-space: nowrap; }
+  .rp-chip b { font-weight: 700; margin-left: 2px; }
+  .rp-chip i { font-style: normal; font-size: 10px; color: #adb5bd; margin-left: 3px; }
+  .rp-mat { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid #f1f3f5; }
+  .rp-mat:first-child { border-top: 0; padding-top: 0; }
+  .rp-mat .lb { font-size: 12px; font-weight: 700; min-width: 58px; }
+  .rp-mat .ct { font-size: 11px; color: #868e96; }
+  .rp-mat .tp { margin-left: auto; font-size: 10px; color: #adb5bd; text-align: right; line-height: 1.4; }
+  .rp-row { padding: 8px 0; border-top: 1px solid #f1f3f5; }
+  .rp-row:first-child { border-top: 0; padding-top: 0; }
+  .rp-row .t1 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .rp-row .nm { font-size: 13px; font-weight: 600; }
+  .rp-row .kd { font-size: 10px; font-weight: 700; border-radius: 9px; padding: 1px 6px; background: #f3f0ff; color: #6741d9; white-space: nowrap; }
+  .rp-row .kd.c500 { background: #fff9db; color: #a16207; }
+  .rp-row .kd.c150 { background: #fdf2f8; color: #be185d; }
+  .rp-row .kd.mut { background: #f1f3f5; color: #868e96; }
+  .rp-row .num { margin-left: auto; font-size: 13px; font-weight: 700; white-space: nowrap; }
+  .rp-row .t2 { font-size: 11px; color: #868e96; margin-top: 3px; line-height: 1.5; }
+  .rp-row .t2 b { color: #343a40; font-weight: 600; }
+  .rp-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+  .rp-stats .st { background: #f8f9fa; border-radius: 9px; padding: 7px 8px; }
+  .rp-stats .k { font-size: 10px; color: #868e96; white-space: nowrap; }
+  .rp-stats .val { font-size: 15px; font-weight: 700; letter-spacing: -0.3px; }
+  .rp-sub { font-size: 11px; font-weight: 700; color: #495057; margin: 12px 0 4px; }
+  .rp-sub:first-child { margin-top: 0; }
+  .rp-bar { height: 6px; border-radius: 4px; background: #f1f3f5; overflow: hidden; }
+  .rp-bar i { display: block; height: 100%; background: #1a1a1a; border-radius: 4px; }
+  .rp-trait { display: grid; grid-template-columns: 74px 1fr 32px; align-items: center; gap: 8px; font-size: 11px; color: #495057; margin-bottom: 5px; }
+  .rp-trait .lb { color: #868e96; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rp-trait .vv { text-align: right; font-weight: 600; }
+  .rp-note { font-size: 11px; color: #495057; line-height: 1.6; background: #f8f9fa; border-radius: 9px; padding: 8px 10px; margin-top: 8px; }
+  .rp-note div { margin-bottom: 3px; }
+  .rp-note div:last-child { margin-bottom: 0; }
+  .rp-ihead { display: grid; grid-template-columns: 1fr 38px 44px 48px; gap: 4px; font-size: 9px; color: #adb5bd; padding-bottom: 5px; }
+  .rp-ihead span:nth-child(n+2) { text-align: right; }
+  .rp-irow { display: grid; grid-template-columns: 1fr 38px 44px 48px; gap: 4px; align-items: center; font-size: 11px; padding: 6px 0; border-top: 1px solid #f1f3f5; }
+  .rp-irow .nm2 { min-width: 0; }
+  .rp-irow .nm2 b { display: block; font-size: 12px; font-weight: 600; color: #1a1a1a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rp-irow .nm2 i { font-style: normal; font-size: 10px; color: #adb5bd; }
+  .rp-irow .v2 { text-align: right; font-weight: 700; }
+  .rp-irow .v2 small { display: block; font-weight: 500; font-size: 9px; color: #adb5bd; }
+  .rp-wbar { margin-top: 3px; }
+  .rp-loading { text-align: center; padding: 2.5rem; color: #868e96; font-size: 13px; }
+
   @media (max-width: 480px) {
-    /* 375px에서도 4칸 한 줄 — 글자만 더 줄여 한 줄 높이를 낮춘다. */
-    .metrics { grid-template-columns: repeat(4, 1fr); gap: 5px; padding: 8px 10px 2px; }
+    /* 375px에서도 4칸 한 줄 — 글자만 더 줄여 한 줄 높이를 낮춘다. */    .metrics { grid-template-columns: repeat(4, 1fr); gap: 5px; padding: 8px 10px 2px; }
     .mc { padding: 6px 6px 7px; border-radius: 8px; }
     .mc-label { font-size: 9px; line-height: 1.15; }
     .mc-cond { font-size: 8px; line-height: 1.15; margin-top: 2px; letter-spacing: -0.3px; }
@@ -168,6 +238,16 @@
     .vol-canvas { height: 56px; }
     .modal { padding-left: 14px; padding-right: 14px; }
     .change-big { font-size: 18px; }
+    /* 기간 리포트: 375px에서 숫자 칸이 넘치지 않게 */
+    .rp-card { padding: 11px 12px; border-radius: 11px; }
+    .rp-stats { grid-template-columns: repeat(4, 1fr); gap: 5px; }
+    .rp-stats .st { padding: 6px 6px; }
+    .rp-stats .val { font-size: 13px; }
+    .rp-index .v, .rp-idx .v { font-size: 13px; }
+    .rp-trait { grid-template-columns: 62px 1fr 30px; }
+    .rp-ihead, .rp-irow { grid-template-columns: 1fr 32px 40px 44px; }
+    .rp-row .t2 { font-size: 10px; }
+    .pv-head select { font-size: 12px; padding: 6px 8px; }
   }
 
   @media (max-width: 340px) {
@@ -179,29 +259,50 @@
 <body>
 
 <div class="header">
-  <h1>📈 국내 주식 데일리 트래커</h1>
-  <div class="header-row">
-    <select id="dateSel" onchange="loadDate(this.value)">
-      <option>날짜 로딩 중...</option>
-    </select>
-    <div style="display:flex;gap:8px;">
-      <button class="btn" onclick="openStockModal()">종목 조회</button>
-    </div>
+  <h1>📈 국내 주식 트래커</h1>
+  <div class="view-tabs" id="viewTabs" role="tablist" aria-label="보기 기간">
+    <button class="vtab on" data-v="daily" onclick="setView('daily')">일별</button>
+    <button class="vtab" data-v="weekly" onclick="setView('weekly')">주별</button>
+    <button class="vtab" data-v="monthly" onclick="setView('monthly')">월별</button>
+    <button class="vtab" data-v="quarterly" onclick="setView('quarterly')">분기별</button>
   </div>
-  <div class="search-row">
-    <input type="search" id="searchInput" placeholder="🔍 종목명·종목코드 검색" autocomplete="off" oninput="onSearch(this.value)" onkeydown="onSearchKey(event)">
-    <button class="search-clear" id="searchClear" onclick="clearSearch()" aria-label="검색어 지우기">✕</button>
+  <div class="daily-only" style="margin-top:10px;">
+    <div class="header-row">
+      <select id="dateSel" onchange="loadDate(this.value)">
+        <option>날짜 로딩 중...</option>
+      </select>
+      <div style="display:flex;gap:8px;">
+        <button class="btn" onclick="openStockModal()">종목 조회</button>
+      </div>
+    </div>
+    <div class="search-row">
+      <input type="search" id="searchInput" placeholder="🔍 종목명·종목코드 검색" autocomplete="off" oninput="onSearch(this.value)" onkeydown="onSearchKey(event)">
+      <button class="search-clear" id="searchClear" onclick="clearSearch()" aria-label="검색어 지우기">✕</button>
+    </div>
   </div>
 </div>
 
-<div class="metrics">
+<!-- 주별 · 월별 · 분기별 리포트 -->
+<div id="periodView" style="display:none;">
+  <div class="section" style="padding-bottom:8px;">
+    <div class="pv-head">
+      <select id="periodSel" onchange="loadPeriod(this.value)" aria-label="기간 선택">
+        <option>기간 로딩 중...</option>
+      </select>
+      <span class="pv-tag" id="periodTag" style="display:none;"></span>
+    </div>
+  </div>
+  <div class="section" id="periodBody"></div>
+</div>
+
+<div class="metrics daily-only">
   <div class="mc"><div class="mc-label">조회 종목수</div><div class="mc-cond">(시총 1,000억↑)</div><div class="mc-val" id="mTotal">—</div></div>
   <div class="mc"><div class="mc-label">상한가</div><div class="mc-cond">(+29.5%↑)</div><div class="mc-val up" id="mUpper">—</div></div>
   <div class="mc"><div class="mc-label">거래량 급등</div><div class="mc-cond">(1천만주↑)</div><div class="mc-val" id="mVol">—</div></div>
   <div class="mc"><div class="mc-label">거래대금 급등</div><div class="mc-cond">(500억↑)</div><div class="mc-val" id="mAmt">—</div></div>
 </div>
 
-<div class="section" id="marketSection" style="display:none;">
+<div class="section daily-only" id="marketSection" style="display:none;">
   <div class="mkt-head">
     <span class="mkt-title" id="mktTitle">📊 오늘의 시황</span>
     <span class="mkt-note">코스피·코스닥 종가 · 마감 시황</span>
@@ -214,7 +315,7 @@
   </div>
 </div>
 
-<div class="section">
+<div class="section daily-only">
   <div class="filter-row">
     <span class="filter-label">시가총액 최소</span>
     <input type="range" id="capRange" min="100" max="5000" step="100" value="1000" oninput="onCapChange(this.value)">
@@ -222,7 +323,7 @@
   </div>
 </div>
 
-<div class="section">
+<div class="section daily-only">
   <div class="pill-group" id="marketFilter">
     <button class="pill on" onclick="setMarket('all',this)">전체</button>
     <button class="pill" onclick="setMarket('KOSPI',this)">코스피</button>
@@ -230,7 +331,7 @@
   </div>
 </div>
 
-<div class="section">
+<div class="section daily-only">
   <div class="pill-group" id="tabFilter">
     <button class="pill on" data-f="all" onclick="toggleFilter('all')">전체</button>
     <button class="pill" data-f="upper" onclick="toggleFilter('upper')">상한가</button>
@@ -239,7 +340,7 @@
   </div>
 </div>
 
-<div class="section">
+<div class="section daily-only">
   <div class="filter-label" style="margin-bottom:6px;">이평선 · 과거 재료</div>
   <div class="pill-group" id="histFilter">
     <button class="pill" data-f="same_event" onclick="toggleFilter('same_event')">동일재료 과거분출</button>
@@ -249,7 +350,7 @@
   </div>
 </div>
 
-<div class="section">
+<div class="section daily-only">
   <div class="filter-label" style="margin-bottom:6px;">책의 지표 (P0)</div>
   <div class="pill-group" id="bookFilter">
     <button class="pill" data-f="candle" onclick="toggleFilter('candle')" title="150억봉·500억봉 4조건을 오늘 또는 1~2일 전에 만족한 종목">150·500억봉</button>
@@ -260,7 +361,7 @@
   </div>
 </div>
 
-<div class="section">
+<div class="section daily-only">
   <div class="sort-row">
     <span class="filter-label">정렬</span>
     <div class="pill-group" id="sortPills">
@@ -274,11 +375,11 @@
   </div>
 </div>
 
-<div class="csv-btn-wrap">
+<div class="csv-btn-wrap daily-only">
   <button class="btn btn-dark" onclick="downloadCSV()">📥 CSV 다운로드</button>
 </div>
 
-<div class="stock-list" id="stockList">
+<div class="stock-list daily-only" id="stockList">
   <div class="loading">데이터 로딩 중...</div>
 </div>
 
@@ -1283,9 +1384,308 @@ function updateLegend(idx, withRange) {
   el.innerHTML = html;
 }
 
+/* ── 기간별 리포트 (주 · 월 · 분기) ────────────────────────────────────── */
+let view = 'daily';
+let periodIdx = null;
+let periodKind = 'weekly';
+let periodToken = 0;
+
+async function loadPeriodIndex() {
+  if (periodIdx) return periodIdx;
+  const res = await fetch('data/periods/index.json', { cache: 'no-cache' });
+  if (!res.ok) throw new Error('no-periods');
+  periodIdx = await res.json();
+  return periodIdx;
+}
+
+function setView(v) {
+  view = v;
+  document.querySelectorAll('#viewTabs .vtab').forEach(b => {
+    const on = b.dataset.v === v;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  document.body.classList.toggle('pv', v !== 'daily');
+  const pv = document.getElementById('periodView');
+  if (v === 'daily') { pv.style.display = 'none'; return; }
+  pv.style.display = '';
+  openPeriod(v);
+}
+
+function periodOptionLabel(kind, e) {
+  const pct = (e.kospi_pct === null || e.kospi_pct === undefined) ? '' : ' · ' + signedPct(e.kospi_pct, 1);
+  const prog = e.in_progress ? ' · 진행 중' : '';
+  if (kind === 'weekly') return e.label + pct + prog;
+  return e.label + pct + prog;
+}
+
+async function openPeriod(kind) {
+  periodKind = kind;
+  const sel = document.getElementById('periodSel');
+  const body = document.getElementById('periodBody');
+  sel.innerHTML = '<option>불러오는 중…</option>';
+  body.innerHTML = '<div class="rp-loading">불러오는 중…</div>';
+  let idx;
+  try {
+    idx = await loadPeriodIndex();
+  } catch (e) {
+    sel.innerHTML = '<option>데이터 없음</option>';
+    body.innerHTML = '<div class="empty">기간 리포트 데이터가 아직 없어.<br><span style="font-size:11px;">Python 스크립트가 주·월·분기 데이터를 만들면 여기에 보여.</span></div>';
+    return;
+  }
+  const list = idx[kind] || [];
+  if (!list.length) {
+    sel.innerHTML = '<option>데이터 없음</option>';
+    body.innerHTML = '<div class="empty">이 기간의 데이터가 아직 없어.</div>';
+    return;
+  }
+  sel.innerHTML = list.map(e => `<option value="${esc(e.key)}">${esc(periodOptionLabel(kind, e))}</option>`).join('');
+  document.getElementById('periodTag').style.display = 'none';
+  loadPeriod(list[0].key);
+}
+
+async function loadPeriod(key) {
+  if (view === 'daily') return;
+  const kind = periodKind;
+  const token = ++periodToken;
+  const body = document.getElementById('periodBody');
+  body.innerHTML = '<div class="rp-loading">불러오는 중…</div>';
+  try {
+    const res = await fetch(`data/periods/${kind}/${key}.json`, { cache: 'no-cache' });
+    if (!res.ok) throw new Error('period');
+    const p = await res.json();
+    if (token !== periodToken) return;
+    renderPeriod(kind, p);
+  } catch (e) {
+    if (token !== periodToken) return;
+    body.innerHTML = '<div class="empty">이 기간 리포트를 불러오지 못했어.</div>';
+  }
+}
+
+function renderPeriod(kind, p) {
+  const tag = document.getElementById('periodTag');
+  tag.style.display = '';
+  tag.className = 'pv-tag' + (p.in_progress ? '' : ' done');
+  tag.textContent = (p.in_progress ? '진행 중 · ' : '확정 · ') + `${fmtDate(p.start)}~${fmtDate(p.end)} ${p.days}거래일`;
+  const body = document.getElementById('periodBody');
+  if (kind === 'weekly') body.innerHTML = renderWeekly(p);
+  else if (kind === 'monthly') body.innerHTML = renderMonthly(p);
+  else body.innerHTML = renderQuarterly(p);
+}
+
+function pctCls(v) { return v > 0 ? 'up' : v < 0 ? 'down' : ''; }
+function signedPct(v, d) {
+  if (v === null || v === undefined || isNaN(v)) return '—';
+  return (v > 0 ? '+' : '') + Number(v).toFixed(d === undefined ? 2 : d) + '%';
+}
+
+function idxCards(list) {
+  return `<div class="rp-idx">${(list || []).map(i => `
+    <div class="cell">
+      <div class="n">${esc(i.name)}</div>
+      <div class="v">${i.last === null || i.last === undefined ? '—' : Number(i.last).toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+      <div class="c ${pctCls(i.pct)}">${signedPct(i.pct)}</div>
+    </div>`).join('')}</div>`;
+}
+
+function newsBlock(news) {
+  if (!news || !news.length) return '';
+  return `<div class="rp-news">${news.map(n => `<a href="${esc(n.url)}" target="_blank" rel="noopener">· ${esc(n.title)}</a>`).join('')}</div>`;
+}
+
+function marketCard(title, sub, market, withNews) {
+  const m = market || {};
+  const lines = (m.lines || []).map(l => `<div>${esc(l)}</div>`).join('');
+  return `<div class="rp-card">
+    <div class="rp-h"><b>${title}</b><span>${sub}</span></div>
+    ${idxCards(m.indices)}
+    <div class="rp-lines">${lines}</div>
+    ${withNews ? newsBlock(m.news) : ''}
+  </div>`;
+}
+
+/* D+1~D+5 성적을 한 줄로: 최고 수익률(날짜) + D+5 또는 진행 중 */
+function statBits(stat) {
+  if (!stat || stat.status === 'missing') return 'D+n 계산 불가(일봉 없음)';
+  if (stat.status === 'pending') return 'D+1 이후 미확정 — 다음 거래일부터 채워져';
+  const max = `<b>${signedPct(stat.max, 1)}</b>${stat.max_date ? ` (${fmtDot(stat.max_date)})` : ''}`;
+  if (stat.status === 'done') return `최고 ${max} · D+5 <b>${signedPct(stat.d5, 1)}</b>`;
+  return `최고 ${max} · ${stat.n}일차 <b>${signedPct(stat.last, 1)}</b> <span style="color:#adb5bd">(D+5 미확정)</span>`;
+}
+
+function renderWeekly(p) {
+  const sc = p.score || {};
+  const reps = (p.repeats || []).map(r => `
+    <div class="rp-row">
+      <div class="t1">
+        <span class="nm">${esc(r.name)}</span>
+        <span class="kd">반복 ${r.count}회</span>
+        <span class="num ${pctCls(r.week_pct)}">${signedPct(r.week_pct, 1)}</span>
+      </div>
+      <div class="t2">기준 ${fmtDot(fmtDate(r.first_date))} 종가 · ${statBits(r.stat)}${(r.materials || []).length ? ' · ' + r.materials.map(esc).join('·') : ''}</div>
+    </div>`).join('');
+  const cands = (p.candles || []).map(c => `
+    <div class="rp-row">
+      <div class="t1">
+        <span class="nm">${esc(c.name)}</span>
+        <span class="kd ${c.kind === '500억봉' ? 'c500' : 'c150'}">${esc(c.kind)}</span>
+        <span class="num ${pctCls(c.change)}">${signedPct(c.change, 1)}</span>
+      </div>
+      <div class="t2">${fmtDot(fmtDate(c.date))} 발생 · 당일 ${signedPct(c.change, 1)} · ${statBits(c.stat)}</div>
+    </div>`).join('');
+  return `
+  ${marketCard('📊 주간 시황', '전주 마지막 종가 대비 · 마감 뉴스', p.market, true)}
+  <div class="rp-card">
+    <div class="rp-h"><b>🔥 주간 주도 재료</b><span>상승 종목 뉴스 재료 · 등장 일수/종목 수</span></div>
+    ${(p.materials || []).map(mt => `
+      <div class="rp-mat">
+        <span class="lb">${esc(mt.label)}</span>
+        <span class="ct">${mt.days}일 · ${mt.stocks}종목</span>
+        <span class="tp">${(mt.top || []).slice(0, 2).map(t => `${esc(t.name)} ${signedPct(t.change, 0)}`).join('<br>')}</span>
+      </div>`).join('') || '<div class="rp-lines">이 주에 상승 마감한 종목의 재료가 없어.</div>'}
+  </div>
+  <div class="rp-card">
+    <div class="rp-h"><b>🎯 반복 포착 & 5일 성적표</b><span>기준일 종가 → D+1~D+5 실제 일봉</span></div>
+    <div class="rp-stats">
+      <div class="st"><div class="k">반복 포착</div><div class="val">${p.repeats_total || 0}</div></div>
+      <div class="st"><div class="k">150·500억봉</div><div class="val">${p.candles_total || 0}</div></div>
+      <div class="st"><div class="k">D+n 승률</div><div class="val">${sc.win_rate == null ? '—' : sc.win_rate.toFixed(0) + '%'}</div></div>
+      <div class="st"><div class="k">평균 최고</div><div class="val">${signedPct(sc.avg_max, 1)}</div></div>
+    </div>
+    <div class="rp-sub">반복 포착 ${p.repeats_total || 0}종목 · 등장 많은 순 ${(p.repeats || []).length}종목</div>
+    ${reps || '<div class="rp-lines">이 주에 2일 이상 잡힌 종목이 없어.</div>'}
+    <div class="rp-sub">150·500억봉 ${p.candles_total || 0}건 · 성적 좋은 순 ${(p.candles || []).length}건</div>
+    ${cands || '<div class="rp-lines">이 주에 150억봉·500억봉이 없었어.</div>'}
+    <div class="rp-note">
+      <div>기준가는 그 신호일 종가(일봉)고, 최고는 D+1~D+5 고가 중 최대야.</div>
+      <div>승률 ${sc.win_rate == null ? '—' : sc.win_rate.toFixed(1) + '%'}는 D+n 종가가 기준가보다 높은 비율 — 확정 ${sc.done}건 + 미확정 ${sc.partial}건 ${sc.done + sc.partial}건 중, 진행 중 ${sc.pending}건은 뺐어.</div>
+    </div>
+  </div>`;
+}
+
+function traitBars(rows, unit) {
+  const list = rows || [];
+  const max = Math.max(1, ...list.map(r => r.n));
+  return list.map(r => `
+    <div class="rp-trait">
+      <span class="lb">${esc(r.label)}</span>
+      <span class="rp-bar"><i style="width:${Math.round((r.n / max) * 100)}%"></i></span>
+      <span class="vv">${r.n}${unit || ''}</span>
+    </div>`).join('');
+}
+
+function renderMonthly(p) {
+  const cohorts = p.traits ? (p.traits.cohorts || []) : [];
+  const gain = cohorts.find(c => c.key === 'gain');
+  const base = cohorts.find(c => c.key === 'all');
+  const d5c = cohorts.find(c => c.key === 'd5');
+  const rot = (p.rotation || []).map(w => `
+    <div class="rp-row">
+      <div class="t1"><span class="nm" style="font-size:12px;">${esc(w.label)}</span><span class="kd mut">${w.days.length}일</span></div>
+      <div class="t2">${(w.top || []).map(t => `<span class="rp-chip">${esc(t.label)}<b>${t.days}</b><i>${t.stocks}종</i></span>`).join(' ') || '재료 없음'}</div>
+    </div>`).join('');
+  const movers = (p.movers || []).map(m => `
+    <div class="rp-row">
+      <div class="t1">
+        <span class="nm">${esc(m.name)}</span>
+        <span class="kd mut">${m.count}회</span>
+        <span class="num ${pctCls(m.pct)}">${signedPct(m.pct, 1)}</span>
+      </div>
+      <div class="t2">${(m.materials || []).map(esc).join('·') || '재료 없음'}</div>
+    </div>`).join('');
+  const top = (p.top || []).map(t => `
+    <div class="rp-row">
+      <div class="t1">
+        <span class="kd mut">${t.rank}</span>
+        <span class="nm">${esc(t.name)}</span>
+        <span class="num ${pctCls(t.pct)}">${signedPct(t.pct, 1)}</span>
+      </div>
+      <div class="t2">${t.count}회 등장 · ${(t.materials || []).map(esc).join('·') || '재료 없음'}</div>
+    </div>`).join('');
+  const gainMa = gain ? gain.ma224 : null;
+  return `
+  ${marketCard('📊 월간 시황', '전월 마지막 종가 대비', p.market, false)}
+  <div class="rp-card">
+    <div class="rp-h"><b>🔁 테마 로테이션</b><span>주차별 주도 재료(상승 종목) · 일수/종목 수</span></div>
+    ${rot || '<div class="rp-lines">이 달 자료가 없어.</div>'}
+  </div>
+  <div class="rp-card">
+    <div class="rp-h"><b>🚀 이번 달 잘 간 종목</b><span>월간 등락률 상위</span></div>
+    ${movers || '<div class="rp-lines">자료가 없어.</div>'}
+  </div>
+  <div class="rp-card">
+    <div class="rp-h"><b>🧬 잘 간 종목 공통점</b><span>상승 상위 ${gain ? gain.n : 0}종목 vs 이 달 전체</span></div>
+    ${gain ? `
+      <div class="rp-sub">시가총액 구간</div>
+      ${traitBars(gain.mktcap, '종')}
+      <div class="rp-sub">정배열 단계</div>
+      ${traitBars(gain.stage, '종')}
+      <div class="rp-sub">주요 재료</div>
+      ${traitBars(gain.materials, '종')}
+      <div class="rp-sub">224일선 위/아래</div>
+      <div class="rp-trait"><span class="lb">224일선 위</span><span class="rp-bar"><i style="width:${gainMa ? Math.round(gainMa.above_pct) : 0}%"></i></span><span class="vv">${gainMa ? gainMa.above_pct.toFixed(0) : 0}%</span></div>
+      <div class="rp-trait"><span class="lb">이 달 전체</span><span class="rp-bar"><i style="width:${base ? Math.round(base.ma224.above_pct) : 0}%;background:#adb5bd"></i></span><span class="vv">${base ? base.ma224.above_pct.toFixed(0) : 0}%</span></div>
+      <div class="rp-sub">자주 나온 이평선 상태</div>
+      ${traitBars(gain.ma_state, '종')}
+    ` : '<div class="rp-lines">자료가 없어.</div>'}
+    ${(p.traits && p.traits.notes || []).length ? `<div class="rp-note">${p.traits.notes.map(n => `<div>· ${esc(n)}</div>`).join('')}</div>` : ''}
+    ${d5c && d5c.n ? `<div class="rp-sub">봉 뒤 D+3~D+5 성과 상위 ${d5c.n}종목</div>${traitBars(d5c.materials, '종')}` : ''}
+  </div>
+  <div class="rp-card">
+    <div class="rp-h"><b>🏆 월간 최다 등장 TOP ${(p.top || []).length}</b><span>등장 횟수 · 대표 수익률(월간)</span></div>
+    ${top || '<div class="rp-lines">자료가 없어.</div>'}
+  </div>`;
+}
+
+function renderQuarterly(p) {
+  const months = (p.market || {}).months || [];
+  const monthRows = months.map(m => `
+    <div class="rp-irow" style="grid-template-columns: 44px 1fr 60px;">
+      <div class="nm2"><b>${esc(m.label)}</b><i>${m.days}일</i></div>
+      <div class="nm2"><b class="${pctCls(m.kospi_pct)}">${signedPct(m.kospi_pct, 1)}</b><i>${esc(m.regime)}${m.top_material ? ' · ' + esc(m.top_material) : ''}</i></div>
+      <div class="v2" style="font-size:10px;font-weight:600;color:#868e96;">${m.best_indicator ? esc(m.best_indicator) : '—'}<small>${m.best_win_rate == null ? '' : m.best_win_rate.toFixed(0) + '%'}</small></div>
+    </div>`).join('');
+  const inds = (p.indicators || []).filter(i => i.n > 0).map(i => `
+    <div class="rp-irow">
+      <div class="nm2"><b>${esc(i.label)}</b><i>${i.n}건 · ${i.stocks}종목</i></div>
+      <div class="v2">${i.win_rate == null ? '—' : i.win_rate.toFixed(0) + '%'}<div class="rp-wbar rp-bar"><i style="width:${i.win_rate || 0}%"></i></div></div>
+      <div class="v2">${signedPct(i.avg_max, 1)}<small>평균 최고</small></div>
+      <div class="v2">${signedPct(i.avg_d5, 1)}<small>D+5 평균</small></div>
+    </div>`).join('');
+  const peers = ((periodIdx && periodIdx.quarterly) || []).map(q => `
+    <div class="rp-irow" style="grid-template-columns: 1fr 52px 52px 52px; ${q.key === p.key ? 'background:#f8f9fa;border-radius:8px;padding-left:6px;padding-right:6px;' : ''}">
+      <div class="nm2"><b>${esc(q.label)}</b><i>${q.days}일${q.in_progress ? ' · 진행 중' : ''}${q.top_material ? ' · ' + esc(q.top_material) : ''}</i></div>
+      <div class="v2 ${pctCls(q.kospi_pct)}">${signedPct(q.kospi_pct, 1)}<small>코스피</small></div>
+      <div class="v2 ${pctCls(q.kosdaq_pct)}">${signedPct(q.kosdaq_pct, 1)}<small>코스닥</small></div>
+      <div class="v2 ${pctCls(q.fx_pct)}">${signedPct(q.fx_pct, 1)}<small>원/달러</small></div>
+    </div>`).join('');
+  const good = (p.indicators || []).filter(i => i.done >= 5 && i.win_rate != null).sort((a, b) => b.win_rate - a.win_rate);
+  return `
+  ${marketCard('📊 분기 시황', '전분기 마지막 종가 대비', p.market, false)}
+  <div class="rp-card">
+    <div class="rp-h"><b>📅 월별 장세 · 잘 먹힌 지표</b><span>코스피 월간 · 주도 재료 · 승률 1위</span></div>
+    ${monthRows}
+  </div>
+  <div class="rp-card">
+    <div class="rp-h"><b>🎯 지표별 적중률</b><span>D+1~D+5 · 같은 종목·지표 5일 내 중복 제거</span></div>
+    <div class="rp-ihead"><span>지표</span><span>승률</span><span>평균 최고</span><span>D+5</span></div>
+    ${inds || '<div class="rp-lines">이 분기에 신호가 없었어.</div>'}
+    <div class="rp-note">
+      <div>승률은 D+5 종가가 신호일 종가보다 높은 비율(${good.length ? esc(good[0].label) + ' ' + good[0].win_rate.toFixed(0) + '%가 1위' : '표본 부족'}).</div>
+      <div>D+5 평균은 5거래일이 다 지난 건만 셌어. 진행 중인 신호는 승률에서 빼.</div>
+    </div>
+  </div>
+  <div class="rp-card">
+    <div class="rp-h"><b>⚖️ 분기 장세 비교</b><span>코스피 · 코스닥 · 원/달러</span></div>
+    ${peers}
+  </div>
+  ${(p.regime_notes || []).length ? `<div class="rp-card"><div class="rp-h"><b>🧾 결산 메모</b></div><div class="rp-note">${p.regime_notes.map(n => `<div>· ${esc(n)}</div>`).join('')}</div></div>` : ''}`;
+}
+
 /* ── 초기화 ───────────────────────────────────────────────────────────── */
 syncFilterPills();
 loadDates();
+loadPeriodIndex().catch(() => {});
 </script>
 </body>
 </html>

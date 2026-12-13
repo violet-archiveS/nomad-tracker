@@ -1485,6 +1485,15 @@ def run(date_str=None, push=True):
         json.dump(dates, f)
     print(f"✓ dates.json 업데이트 완료 ({len(dates)}개 날짜)")
 
+    # 주·월·분기 리포트: 최근 두 주·두 달·두 분기만 다시 계산해 기존 파일에 합친다.
+    # 워크플로(.github/workflows)는 그대로 두고 이 스크립트 안에서 같이 만든다.
+    try:
+        import periods as period_reports
+        period_reports.update_index_history(market_summary.get('indices') or [], date)
+        period_reports.rebuild_recent(date)
+    except Exception as e:
+        print(f"⚠️ 기간별 리포트 생성 실패: {type(e).__name__}: {e}")
+
     if empty_news:
         print(f"⚠️ 뉴스 0건 종목: {empty_news}개 / {len(stocks)}개")
 

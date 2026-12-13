@@ -1474,6 +1474,11 @@ function renderPeriod(kind, p) {
 }
 
 function pctCls(v) { return v > 0 ? 'up' : v < 0 ? 'down' : ''; }
+/* '2026-12-09' · '20261209' → '12.09' (기간 안에서는 연도가 필요 없다) */
+function md(v) {
+  const t = String(v || '').replace(/[^0-9]/g, '');
+  return t.length >= 8 ? `${t.slice(4, 6)}.${t.slice(6, 8)}` : String(v || '');
+}
 function signedPct(v, d) {
   if (v === null || v === undefined || isNaN(v)) return '—';
   return (v > 0 ? '+' : '') + Number(v).toFixed(d === undefined ? 2 : d) + '%';
@@ -1508,7 +1513,7 @@ function marketCard(title, sub, market, withNews) {
 function statBits(stat) {
   if (!stat || stat.status === 'missing') return 'D+n 계산 불가(일봉 없음)';
   if (stat.status === 'pending') return 'D+1 이후 미확정 — 다음 거래일부터 채워져';
-  const max = `<b>${signedPct(stat.max, 1)}</b>${stat.max_date ? ` (${fmtDot(stat.max_date)})` : ''}`;
+  const max = `<b>${signedPct(stat.max, 1)}</b>${stat.max_date ? ` (${md(stat.max_date)})` : ''}`;
   if (stat.status === 'done') return `최고 ${max} · D+5 <b>${signedPct(stat.d5, 1)}</b>`;
   return `최고 ${max} · ${stat.n}일차 <b>${signedPct(stat.last, 1)}</b> <span style="color:#adb5bd">(D+5 미확정)</span>`;
 }
@@ -1522,7 +1527,7 @@ function renderWeekly(p) {
         <span class="kd">반복 ${r.count}회</span>
         <span class="num ${pctCls(r.week_pct)}">${signedPct(r.week_pct, 1)}</span>
       </div>
-      <div class="t2">기준 ${fmtDot(fmtDate(r.first_date))} 종가 · ${statBits(r.stat)}${(r.materials || []).length ? ' · ' + r.materials.map(esc).join('·') : ''}</div>
+      <div class="t2">기준 ${md(r.first_date)} 종가 · ${statBits(r.stat)}${(r.materials || []).length ? ' · ' + r.materials.map(esc).join('·') : ''}</div>
     </div>`).join('');
   const cands = (p.candles || []).map(c => `
     <div class="rp-row">
@@ -1531,7 +1536,7 @@ function renderWeekly(p) {
         <span class="kd ${c.kind === '500억봉' ? 'c500' : 'c150'}">${esc(c.kind)}</span>
         <span class="num ${pctCls(c.change)}">${signedPct(c.change, 1)}</span>
       </div>
-      <div class="t2">${fmtDot(fmtDate(c.date))} 발생 · 당일 ${signedPct(c.change, 1)} · ${statBits(c.stat)}</div>
+      <div class="t2">${md(c.date)} 발생 · 당일 ${signedPct(c.change, 1)} · ${statBits(c.stat)}</div>
     </div>`).join('');
   return `
   ${marketCard('📊 주간 시황', '전주 마지막 종가 대비 · 마감 뉴스', p.market, true)}
@@ -1558,7 +1563,7 @@ function renderWeekly(p) {
     ${cands || '<div class="rp-lines">이 주에 150억봉·500억봉이 없었어.</div>'}
     <div class="rp-note">
       <div>기준가는 그 신호일 종가(일봉)고, 최고는 D+1~D+5 고가 중 최대야.</div>
-      <div>승률 ${sc.win_rate == null ? '—' : sc.win_rate.toFixed(1) + '%'}는 D+n 종가가 기준가보다 높은 비율 — 확정 ${sc.done}건 + 미확정 ${sc.partial}건 ${sc.done + sc.partial}건 중, 진행 중 ${sc.pending}건은 뺐어.</div>
+      <div>승률 ${sc.win_rate == null ? '—' : sc.win_rate.toFixed(1) + '%'}는 D+n 종가가 기준가보다 높은 비율 — 확정 ${sc.done}건 + 미확정 ${sc.partial}건 합계 ${sc.done + sc.partial}건 기준이고, D+1도 안 지난 ${sc.pending}건은 뺐어.</div>
     </div>
   </div>`;
 }
@@ -1630,6 +1635,11 @@ function renderMonthly(p) {
     ` : '<div class="rp-lines">자료가 없어.</div>'}
     ${(p.traits && p.traits.notes || []).length ? `<div class="rp-note">${p.traits.notes.map(n => `<div>· ${esc(n)}</div>`).join('')}</div>` : ''}
     ${d5c && d5c.n ? `<div class="rp-sub">봉 뒤 D+3~D+5 성과 상위 ${d5c.n}종목</div>${traitBars(d5c.materials, '종')}` : ''}
+    ${(p.traits && p.traits.signals || []).length ? `<div class="rp-sub">성과 상위 신호</div>${p.traits.signals.slice(0, 5).map(sig => `
+      <div class="rp-row">
+        <div class="t1"><span class="nm" style="font-size:12px;">${esc(sig.name)}</span><span class="kd mut">${md(sig.date)}</span><span class="num up">최고 ${signedPct(sig.max, 1)}</span></div>
+        <div class="t2">D+${sig.status === 'done' ? 5 : sig.n}일차 ${signedPct(sig.last, 1)}${sig.status === 'done' ? '' : ' (미확정)'}</div>
+      </div>`).join('')}` : ''}
   </div>
   <div class="rp-card">
     <div class="rp-h"><b>🏆 월간 최다 등장 TOP ${(p.top || []).length}</b><span>등장 횟수 · 대표 수익률(월간)</span></div>
@@ -1645,7 +1655,9 @@ function renderQuarterly(p) {
       <div class="nm2"><b class="${pctCls(m.kospi_pct)}">${signedPct(m.kospi_pct, 1)}</b><i>${esc(m.regime)}${m.top_material ? ' · ' + esc(m.top_material) : ''}</i></div>
       <div class="v2" style="font-size:10px;font-weight:600;color:#868e96;">${m.best_indicator ? esc(m.best_indicator) : '—'}<small>${m.best_win_rate == null ? '' : m.best_win_rate.toFixed(0) + '%'}</small></div>
     </div>`).join('');
-  const inds = (p.indicators || []).filter(i => i.n > 0).map(i => `
+  const allInds = (p.indicators || []).filter(i => i.n > 0);
+  const shownInds = allInds.filter(i => i.done >= 3);
+  const inds = (shownInds.length ? shownInds : allInds).map(i => `
     <div class="rp-irow">
       <div class="nm2"><b>${esc(i.label)}</b><i>${i.n}건 · ${i.stocks}종목</i></div>
       <div class="v2">${i.win_rate == null ? '—' : i.win_rate.toFixed(0) + '%'}<div class="rp-wbar rp-bar"><i style="width:${i.win_rate || 0}%"></i></div></div>

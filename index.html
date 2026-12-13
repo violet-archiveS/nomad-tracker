@@ -247,7 +247,8 @@
     .rp-trait { grid-template-columns: 62px 1fr 30px; }
     .rp-ihead, .rp-irow { grid-template-columns: 1fr 32px 40px 44px; }
     .rp-row .t2 { font-size: 10px; }
-    .pv-head select { font-size: 12px; padding: 6px 8px; }
+    .pv-head select { flex: 1 1 100%; font-size: 12px; padding: 6px 8px; }
+    .pv-tag { order: 2; }
   }
 
   @media (max-width: 340px) {
@@ -1466,7 +1467,7 @@ function renderPeriod(kind, p) {
   const tag = document.getElementById('periodTag');
   tag.style.display = '';
   tag.className = 'pv-tag' + (p.in_progress ? '' : ' done');
-  tag.textContent = (p.in_progress ? '진행 중 · ' : '확정 · ') + `${fmtDate(p.start)}~${fmtDate(p.end)} ${p.days}거래일`;
+  tag.textContent = (p.in_progress ? '진행 중 · ' : '확정 · ') + `${md(p.start)}~${md(p.end)} · ${p.days}거래일`;
   const body = document.getElementById('periodBody');
   if (kind === 'weekly') body.innerHTML = renderWeekly(p);
   else if (kind === 'monthly') body.innerHTML = renderMonthly(p);
@@ -1587,7 +1588,7 @@ function renderMonthly(p) {
   const rot = (p.rotation || []).map(w => `
     <div class="rp-row">
       <div class="t1"><span class="nm" style="font-size:12px;">${esc(w.label)}</span><span class="kd mut">${w.days.length}일</span></div>
-      <div class="t2">${(w.top || []).map(t => `<span class="rp-chip">${esc(t.label)}<b>${t.days}</b><i>${t.stocks}종</i></span>`).join(' ') || '재료 없음'}</div>
+      <div class="t2">${(w.top || []).map(t => `<span class="rp-chip">${esc(t.label)}<b>${t.days}일</b><i>${t.stocks}종</i></span>`).join(' ') || '재료 없음'}</div>
     </div>`).join('');
   const movers = (p.movers || []).map(m => `
     <div class="rp-row">

@@ -737,7 +737,7 @@ class Builder:
                     continue
                 signals.append({'code': str(s.get('code')), 'name': s.get('name'),
                                 'date': date_str, 'max': stat['max'], 'last': stat['last'],
-                                'status': stat['status']})
+                                'status': stat['status'], 'n': stat['n'], 'd5': stat.get('d5')})
         signals.sort(key=lambda x: -(x['max'] or -999))
         d5_pick = []
         seen = set()

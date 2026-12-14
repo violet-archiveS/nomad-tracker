@@ -1542,6 +1542,12 @@ def git_commit_and_push(commit_msg):
     def run_git(*args):
         return subprocess.run(['git', *args], capture_output=True, text=True)
 
+    # GitHub Actions 체크아웃에는 user.name/email 이 없어 커밋이 실패한다.
+    # 워크플로의 'Commit and push' 단계와 같은 값을 -c 로 넘겨 스크립트 혼자서도 커밋되게 한다.
+    commit_identity = []
+    if os.environ.get('GITHUB_ACTIONS') == 'true':
+        commit_identity = ['-c', 'user.name=GitHub Actions', '-c', 'user.email=action@github.com']
+
     added = run_git('add', '-A')
     if added.returncode != 0:
         print(f"✗ git add 실패: {added.stderr.strip() or added.stdout.strip()}")
@@ -1549,7 +1555,7 @@ def git_commit_and_push(commit_msg):
 
     staged = run_git('diff', '--cached', '--quiet')  # 변경 있으면 1
     if staged.returncode == 1:
-        committed = run_git('commit', '-m', str(commit_msg))
+        committed = run_git(*commit_identity, 'commit', '-m', str(commit_msg))
         if committed.returncode != 0:
             print(f"✗ git commit 실패: {committed.stderr.strip() or committed.stdout.strip()}")
             return False
@@ -1727,8 +1733,8 @@ if __name__ == '__main__':
             payload = json.load(f)
         update_histories(payload.get('stocks') or [], target)
         if '--push' in flags:
-            if not git_commit_and_push(f"data: {target} 기준 3년 일봉 히스토리 갱신"):
-                sys.exit(1)
+            git_commit_and_push(f"data: {target} 기준 3년 일봉 히스토리 갱신")
     else:
-        if run(date_arg) is False:
-            sys.exit(1)
+        # 푸시 실패는 헬퍼가 stderr 와 함께 알린다. 워크플로에는 뒤이어 커밋·푸시하는 단계가
+        # 있어 여기서 종료 코드를 올리면 그 단계가 건너뛰어진다(스크립트만 쓸 때는 로그로 확인).
+        run(date_arg)

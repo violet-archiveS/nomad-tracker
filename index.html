@@ -64,6 +64,8 @@
   .b-amber { background: #fff9db; color: #b08d00; }
   .b-pink { background: #fdf2f8; color: #be185d; }
   .b-teal { background: #e6fcf5; color: #0b7285; }
+  .b-fire { background: #ffe3e3; color: #c92a2a; box-shadow: inset 0 0 0 1px #ffc9c9; }
+  .b-leader { background: #fff3bf; color: #8a6d00; }
 
   /* 날짜별 시장 시황 */
   .mkt-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
@@ -723,9 +725,23 @@ function render() {
     let badges = '';
     const cnt = recency[s.code] || 0;
     if (cnt > 0) badges += `<span class="badge ${cnt >= 3 ? 'b-hot' : 'b-gray'}">최근 ${recencyDates.length}거래일 ${cnt}회</span>`;
-    if (chg >= 29.5) badges += '<span class="badge b-red">상한가</span>';
+    // 연속 상한가: 기준일까지 전일 종가 대비 +29.5% 이상이 며칠 이어졌는지(일봉·KRX 등락률로 계산)
+    const chain = typeof s.consecutive_limit_up === 'number' ? s.consecutive_limit_up : 0;
+    if (chain >= 2) {
+      badges += `<span class="badge b-fire" title="${esc(`전일 종가 대비 +29.5% 이상 상한가가 ${chain}거래일 연속 — 2연상부터는 재료가 이틀 이상 먹히고 있다는 뜻`)}">🔥 ${chain}연상</span>`;
+    } else if (chg >= 29.5) {
+      badges += '<span class="badge b-red">상한가</span>';
+    }
     if (s.volume >= 1000) badges += '<span class="badge b-blue">거래량</span>';
     if (s.amount >= 500) badges += '<span class="badge b-green">거래대금</span>';
+    // 주도주: 같은 재료를 2종목 이상이 공유한 날, 그 재료 안 거래대금 1위 (동률이면 등락률)
+    if (s.is_leader) {
+      const lmats = Array.isArray(s.leader_materials) ? s.leader_materials : [];
+      const label = lmats.length === 1 ? ` ${lmats[0]}`
+        : lmats.length > 1 ? ` ${lmats.slice(0, 2).join('·')}${lmats.length > 2 ? ' 외' : ''}` : '';
+      const tip = s.leader_reason || (lmats.length ? `${lmats.join('·')} 거래대금 1위` : '같은 재료 안 거래대금 1위');
+      badges += `<span class="badge b-leader" title="${esc(tip)}">👑 주도주${esc(label)}</span>`;
+    }
     const MA_CLS = { '이평선 수렴': 'b-hot', '바닥권': 'b-green', '조정': 'b-blue', '정배열': 'b-red', '추세 이탈': 'b-gray' };
     if (s.ma_state && MA_CLS[s.ma_state]) badges += `<span class="badge ${MA_CLS[s.ma_state]}" title="5·20·60·120일 이동평균선 기준">${esc(s.ma_state)}</span>`;
 
@@ -839,14 +855,15 @@ function render() {
 /* ── CSV ──────────────────────────────────────────────────────────────── */
 function downloadCSV() {
   const data = getFiltered();
-  const rows = [['종목코드', '종목명', '시장', '현재가', '등락률(%)', '거래량(만주)', '거래대금(억)', '시가총액(억)', `최근${recencyDates.length}거래일등장`, '이평선상태', 'MA100', 'MA224', '224상태', '정배열단계', 'RSI14', '150억봉', '500억봉', '봉경과일', '거감음봉', '오늘재료', '동일재료과거분출(회)', '과거분출일']];
+  const rows = [['종목코드', '종목명', '시장', '현재가', '등락률(%)', '거래량(만주)', '거래대금(억)', '시가총액(억)', `최근${recencyDates.length}거래일등장`, '이평선상태', 'MA100', 'MA224', '224상태', '정배열단계', 'RSI14', '150억봉', '500억봉', '봉경과일', '거감음봉', '오늘재료', '동일재료과거분출(회)', '과거분출일', '연속상한가', '주도주']];
   data.forEach(s => rows.push([s.code, s.name, s.market, s.price, s.change, s.volume, s.amount, s.mktcap, recency[s.code] || 0,
     s.ma_state ?? '', s.ma100 ?? '', s.ma224 ?? '', s.ma224_state ?? '',
     s.trend_stage ?? '', s.rsi14 ?? '', s.is_150b ? 'Y' : '', s.is_500b ? 'Y' : '',
     s.candle_day ?? '', s.geogam_d ?? '',
     (s.today_materials || []).join('·'),
     (s.same_material_events || []).length,
-    (s.same_material_events || []).map(e => e.date).join(' ')]));
+    (s.same_material_events || []).map(e => e.date).join(' '),
+    s.consecutive_limit_up ?? '', (s.leader_materials || []).join('·')]));
   const csv = rows.map(r => r.join(',')).join('\n');
   const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);

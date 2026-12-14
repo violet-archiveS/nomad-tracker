@@ -196,10 +196,38 @@ def delete_index_history():
         os.remove(INDEX_HISTORY)
 
 
-def fetch_index_history(start='2026-03-02', end=None, symbols=None):
-    """fdr 에서 코스피·코스닥·원/달러 일별 종가를 받아 data/index_history.json 에 저장한다."""
+INDEX_START_FLOOR = '2026-03-02'   # 예전 고정 시작일 — 이보다 늦어지지 않게 하한으로만 쓴다
+INDEX_START_PAD_DAYS = 60          # 가장 오래된 거래일보다 앞서 받을 일수
+INDEX_START_FALLBACK_DAYS = 365    # dates.json 이 없을 때 end 에서 거슬러 받을 일수
+
+
+def default_index_start(end=None):
+    """지수·환율 시계열 시작일을 데이터 범위에서 동적 계산한다.
+
+    dates.json 의 가장 오래된 거래일 - 60일, 단 '2026-03-02' 보다 늦지 않게
+    min(계산값, '2026-03-02'). dates.json 이 비어 있으면 end 1년 전.
+    """
+    end_key = str(end or st.get_trading_day()).replace('-', '')
+    dates = load_dates()
+    if dates:
+        start = _date(dates[0]) - timedelta(days=INDEX_START_PAD_DAYS)
+    else:
+        start = _date(end_key) - timedelta(days=INDEX_START_FALLBACK_DAYS)
+    floor = _date(INDEX_START_FLOOR.replace('-', ''))
+    return min(start, floor).strftime('%Y-%m-%d')
+
+
+def fetch_index_history(start=None, end=None, symbols=None):
+    """fdr 에서 코스피·코스닥·원/달러 일별 종가를 받아 data/index_history.json 에 저장한다.
+
+    start 를 주지 않으면 data/dates.json 의 가장 오래된 거래일 60일 전부터 받는다
+    (기간 리포트 첫 주의 전주 종가가 필요해서다). 단 예전 고정값 '2026-03-02' 보다
+    늦어지지 않게 min(...) 으로 묶고, dates.json 이 없으면 end 1년 전부터 받는다.
+    """
     import FinanceDataReader as fdr
     end = end or st.get_trading_day()
+    if start is None:
+        start = default_index_start(end)
     existing = load_index_history()
     series = []
     for name in INDEX_NAMES:

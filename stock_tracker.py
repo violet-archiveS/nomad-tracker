@@ -9,6 +9,7 @@ import json
 import os
 import random
 import re
+import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
@@ -476,6 +477,97 @@ GEO_MA5_GAP = 0.03              # 거감음봉 ③5일선 이격 3% 이내
 TURN_LOOKBACK = 2               # 224·100일선 돌파를 '전환'으로 보는 경과일 (D+0~D+2)
 
 
+def _pct_from_prev(prev_close, close):
+    """전일 종가 대비 등락률(%). 값이 이상하면 None."""
+    try:
+        prev_close, close = float(prev_close), float(close)
+    except (TypeError, ValueError):
+        return None
+    if prev_close <= 0:
+        return None
+    return (close / prev_close - 1.0) * 100.0
+
+
+_DAILY_CHANGE_CACHE = {}
+
+
+def _daily_change_map(date_str):
+    """data/{YYYYMMDD}.json 의 종목코드→KRX 등락률. 파일이 없으면 None.
+
+    KRX 스냅샷 등락률과 FDR 일봉 종가로 계산한 등락률이 0.1~2.5%p 어긋나는 종목이 있어
+    (예: 에스피소프트 2026-12-07 KRX +23.67% vs 일봉 +30.4%), 그날 카드에 달린 상한가
+    판정과 같은 값을 우선 쓴다. 날짜별로 한 번만 읽는다.
+    """
+    # 날짜별로 한 번만 읽는다(없는 날짜의 None 도 캐시해 같은 날짜를 반복 조회하지 않는다).
+    key = str(date_str)
+    if key in _DAILY_CHANGE_CACHE:
+        return _DAILY_CHANGE_CACHE[key]
+    mapping = None
+    path = os.path.join('data', f'{key}.json')
+    if os.path.exists(path):
+        try:
+            with open(path, 'r', encoding='utf-8') as f:
+                payload = json.load(f)
+            mapping = {str(s.get('code')): s.get('change')
+                       for s in payload.get('stocks') or [] if isinstance(s, dict)}
+        except (OSError, ValueError):
+            mapping = None
+    _DAILY_CHANGE_CACHE[key] = mapping
+    return mapping
+
+
+def _day_change_pct(rows, i, code=None):
+    """use[i] 의 그날 등락률: 그날 KRX 파일 값 → 없으면 일봉 종가로 계산."""
+    if rows and 0 <= i < len(rows):
+        date_key = str(rows[i][0]).replace('-', '')
+        daily = _daily_change_map(date_key)
+        if daily and str(code) in daily:
+            try:
+                return float(daily[str(code)])
+            except (TypeError, ValueError):
+                pass
+        if i >= 1:
+            return _pct_from_prev(rows[i - 1][4], rows[i][4])
+    return None
+
+
+def count_consecutive_limit_up(rows, as_of=None, today_change=None, code=None):
+    """기준일까지 며칠 연속 상한가였는지 센다(상한가가 아니면 0).
+
+    기준일 판정은 카드의 상한가 배지와 같은 값(today_change, KRX 등락률)을 우선 쓰고,
+    그 앞 거래일들은 그날 data/{date}.json 의 KRX 등락률을, 그 파일에 없으면 3년 일봉
+    (data/history)의 종가/전일 종가로 센다(판정은 하루 단위로 한 소스만 쓴다).
+    기준일 봉이 히스토리에 아직 없으면(히스토리 미갱신) 당일 등락률로 1일만 인정한다.
+    전일 종가가 없는 신규상장은 그 앞으로 거슬러 셀 봉이 없어 1일을 넘지 않는다.
+    """
+    use = [r for r in (rows or []) if isinstance(r, list) and len(r) >= 6
+           and (as_of is None or str(r[0]) <= str(as_of))]
+
+    if today_change is None:
+        if not use:
+            return 0
+        today_pct = _day_change_pct(use, len(use) - 1, code)
+    else:
+        try:
+            today_pct = float(today_change)
+        except (TypeError, ValueError):
+            today_pct = None
+    if today_pct is None or today_pct < UPPER_LIMIT_PCT:
+        return 0
+
+    count = 1
+    # 기준일 봉이 히스토리에 있으면 그 앞 봉부터, 없으면 마지막 봉부터 거슬러 센다.
+    has_ref_row = bool(use) and (as_of is None or str(use[-1][0]) == str(as_of))
+    i = len(use) - 2 if has_ref_row else len(use) - 1
+    while i >= 0:
+        pct = _day_change_pct(use, i, code)
+        if pct is None or pct < UPPER_LIMIT_PCT:
+            break
+        count += 1
+        i -= 1
+    return count
+
+
 def _ma(closes, n):
     return round(sum(closes[-n:]) / n, 2) if len(closes) >= n else None
 
@@ -649,11 +741,13 @@ def _trend_stage(closes, ma):
     return stage
 
 
-def compute_history_metrics(rows, as_of=None):
+def compute_history_metrics(rows, as_of=None, today_change=None, code=None):
     """3년 일봉 → 그날 기준 이평선/바닥 상태 + 책(P0) 지표.
 
     rows: [[YYYY-MM-DD, 시, 고, 저, 종, 거래량(, 거래대금)], ...] (오래된 순)
     as_of: 'YYYY-MM-DD' — 이 날짜까지만 쓴다(백필에서 미래 데이터가 새지 않게).
+    today_change: 기준일 KRX 등락률(%). 있으면 연속 상한가 판정의 첫날 값으로 쓴다.
+    code: 종목코드 — 연속 상한가에서 그날 data/{date}.json 의 KRX 등락률을 먼저 본다.
 
     반환 키
       ma_state·ma5·ma20·ma60·ma100·ma120·ma224 — 이평선/바닥 상태
@@ -662,6 +756,7 @@ def compute_history_metrics(rows, as_of=None):
       rsi14·rsi_state — Wilder RSI(14)와 과매도/과매수
       is_150b·is_500b·candle_day·candle_kind·candle_date·candle_d1·candle_d2 — 150·500억봉 0/1/2일차
       geogam·geogam_d — 거감음봉(오늘 여부, 마지막 발생 경과일)
+      consecutive_limit_up — 기준일까지 연속 상한가 일수(아니면 0)
     """
     use = [r for r in (rows or []) if isinstance(r, list) and len(r) >= 6]
     if as_of:
@@ -806,6 +901,7 @@ def compute_history_metrics(rows, as_of=None):
         'candle_d2': candle_d2,
         'geogam': bool(geo_flags[today]),
         'geogam_d': _days_back(geo_flags),
+        'consecutive_limit_up': count_consecutive_limit_up(use, as_of, today_change, code),
     }
 
 
@@ -814,7 +910,8 @@ METRIC_KEYS = ('ma_state', 'ma5', 'ma20', 'ma60', 'ma100', 'ma120', 'ma224',
                'cross224_prev_close', 'cross100_d', 'cross100_date', 'is_turn224',
                'trend_stage', 'rsi14', 'rsi_state',
                'is_150b', 'is_500b', 'candle_day', 'candle_kind', 'candle_date',
-               'candle_amount', 'candle_d1', 'candle_d2', 'geogam', 'geogam_d')
+               'candle_amount', 'candle_d1', 'candle_d2', 'geogam', 'geogam_d',
+               'consecutive_limit_up')
 
 
 def attach_history_metrics(stocks, date_str):
@@ -823,7 +920,8 @@ def attach_history_metrics(stocks, date_str):
     filled = 0
     for s in stocks or []:
         data = _read_history(str(s['code']))
-        metrics = compute_history_metrics(data['rows'], as_of) if data else None
+        metrics = (compute_history_metrics(data['rows'], as_of, s.get('change'), s.get('code'))
+                   if data else None)
         for k in METRIC_KEYS:
             s.pop(k, None)
         if not metrics:
@@ -832,6 +930,64 @@ def attach_history_metrics(stocks, date_str):
         filled += 1
     print(f"✓ 이평선/바닥 상태 {filled}/{len(stocks or [])}종목 계산")
     return filled
+
+
+# ── 주도주 판정 ────────────────────────────────────────────────────────────
+# 같은 재료를 2종목 이상이 공유할 때만 그 재료의 '주도주'를 뽑는다. 재료를 혼자
+# 말한 종목까지 주도주로 치면 상승 종목 거의 전부가 왕관을 달아 의미가 없어진다.
+LEADER_MIN_STOCKS = 2
+
+
+def attach_leaders(stocks):
+    """재료별 거래대금 1위 종목을 그 재료의 주도주로 표시한다.
+
+    대상: 당일 상승 마감(change > 0) 종목. 재료는 today_materials(한 종목이 같은 재료를
+    두 번 세지 않게 중복 제거). 동률이면 등락률이 큰 쪽을 주도주로 본다.
+    결과: is_leader(True/False) · leader_materials([재료…]) · leader_reason(카드 툴팁 문장)
+    """
+    from collections import defaultdict
+
+    def num(value):
+        try:
+            v = float(value)
+        except (TypeError, ValueError):
+            return 0.0
+        return v if v == v else 0.0  # NaN 방어
+
+    for s in stocks or []:
+        s['is_leader'] = False
+        s['leader_materials'] = []
+        s['leader_reason'] = None
+
+    groups = defaultdict(list)
+    for s in stocks or []:
+        if num(s.get('change')) <= 0:
+            continue
+        for label in dict.fromkeys(s.get('today_materials') or []):
+            groups[label].append(s)
+
+    picks = defaultdict(list)  # id(종목) → [(재료, 재료 안 종목수, 거래대금)]
+    for label, members in groups.items():
+        if len(members) < LEADER_MIN_STOCKS:
+            continue
+        best = max(members, key=lambda x: (num(x.get('amount')), num(x.get('change'))))
+        picks[id(best)].append((label, len(members), num(best.get('amount'))))
+
+    leaders = 0
+    for s in stocks or []:
+        found = picks.get(id(s))
+        if not found:
+            continue
+        found.sort(key=lambda t: (-t[2], t[0]))
+        s['is_leader'] = True
+        s['leader_materials'] = [label for label, _, _ in found]
+        s['leader_reason'] = ' · '.join(
+            f"{label} 거래대금 1위({int(round(amt)):,}억, {n}종목 중)" for label, n, amt in found)
+        leaders += 1
+
+    leader_groups = sum(1 for m in groups.values() if len(m) >= LEADER_MIN_STOCKS)
+    print(f"✓ 주도주 {leaders}종목 / 재료 {leader_groups}개(상승 종목 공유 재료 기준)")
+    return leaders
 
 
 def find_past_eruptions(rows, ma_states=None):
@@ -1374,6 +1530,55 @@ def attach_same_material_events(stocks, date_str, cache_path=EVENT_NEWS_CACHE,
     return matched_stocks
 
 
+def git_commit_and_push(commit_msg):
+    """변경이 있을 때만 커밋하고, rebase 후 푸시한다(실패한 일은 성공으로 말하지 않는다).
+
+    1) git add -A
+    2) 스테이지된 변경이 있을 때만 git commit (커밋 실패는 중단)
+    3) git pull --rebase --autostash origin main (실패하면 rebase --abort 하고 원인 출력)
+    4) git push origin main (returncode 0 일 때만 성공 메시지)
+    반환: 푸시까지 끝났으면 True, 어느 단계에서든 실패하면 False.
+    """
+    def run_git(*args):
+        return subprocess.run(['git', *args], capture_output=True, text=True)
+
+    added = run_git('add', '-A')
+    if added.returncode != 0:
+        print(f"✗ git add 실패: {added.stderr.strip() or added.stdout.strip()}")
+        return False
+
+    staged = run_git('diff', '--cached', '--quiet')  # 변경 있으면 1
+    if staged.returncode == 1:
+        committed = run_git('commit', '-m', str(commit_msg))
+        if committed.returncode != 0:
+            print(f"✗ git commit 실패: {committed.stderr.strip() or committed.stdout.strip()}")
+            return False
+        print(f"✓ 커밋: {commit_msg}")
+    elif staged.returncode != 0:
+        print(f"✗ 스테이지 변경 확인 실패: {staged.stderr.strip() or staged.stdout.strip()}")
+        return False
+    else:
+        print("• 커밋할 변경 없음")
+
+    pulled = run_git('pull', '--rebase', '--autostash', 'origin', 'main')
+    if pulled.returncode != 0:
+        # rebase 가 실제로 시작된 경우에만 되돌린다(그냥 네트워크/원격 오류면 되돌릴 것이 없다).
+        if os.path.exists('.git/rebase-merge') or os.path.exists('.git/rebase-apply'):
+            aborted = run_git('rebase', '--abort')
+            print("• git rebase --abort " + ("완료" if aborted.returncode == 0 else
+                                          f"실패: {aborted.stderr.strip() or aborted.stdout.strip()}"))
+        print("✗ git pull --rebase 실패 — 푸시하지 않았다:"
+              f"\n{pulled.stderr.strip() or pulled.stdout.strip()}")
+        return False
+
+    pushed = run_git('push', 'origin', 'main')
+    if pushed.returncode != 0:
+        print(f"✗ git push 실패 — GitHub에 올라가지 않았다:\n{pushed.stderr.strip() or pushed.stdout.strip()}")
+        return False
+    print("✓ GitHub 업로드 완료")
+    return True
+
+
 def run(date_str=None, push=True):
     print("종목 목록 불러오는 중...")
     listing, date = load_listing('KRX', prefer_date=date_str)
@@ -1443,6 +1648,9 @@ def run(date_str=None, push=True):
     # 오늘의 이평선/바닥 상태
     attach_history_metrics(stocks, date)
 
+    # 연속 상한가·재료별 주도주 판정
+    attach_leaders(stocks)
+
     # 과거 3년 중 바닥/조정 이평선에서 상한가·1,000만주가 터진 날의 뉴스를 찾아
     # 오늘 재료와 같은 재료였는지 대조한다(뉴스 조회는 data/event_news_cache.json 캐시).
     attach_same_material_events(stocks, date)
@@ -1498,13 +1706,10 @@ def run(date_str=None, push=True):
         print(f"⚠️ 뉴스 0건 종목: {empty_news}개 / {len(stocks)}개")
 
     if not push:
-        return
+        return True
 
-    # GitHub push
-    os.system('git add .')
-    os.system(f'git commit -m "Update {date}"')
-    os.system('git push origin main')
-    print("✓ GitHub 업로드 완료")
+    # GitHub push (변경이 없으면 커밋을 건너뛰고, 실패하면 성공 메시지를 쓰지 않는다)
+    return git_commit_and_push(f"Update {date}")
 
 if __name__ == '__main__':
     # 날짜 인자 받기 (예: python stock_tracker.py 20260504)
@@ -1522,8 +1727,8 @@ if __name__ == '__main__':
             payload = json.load(f)
         update_histories(payload.get('stocks') or [], target)
         if '--push' in flags:
-            os.system('git add .')
-            os.system(f'git commit -m "data: {target} 기준 3년 일봉 히스토리 갱신"')
-            os.system('git push origin main')
+            if not git_commit_and_push(f"data: {target} 기준 3년 일봉 히스토리 갱신"):
+                sys.exit(1)
     else:
-        run(date_arg)
+        if run(date_arg) is False:
+            sys.exit(1)

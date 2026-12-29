@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 import html
 import io
 import json
+import math
 import os
 import random
 import re
@@ -1160,6 +1161,17 @@ MARKET_SECTOR_LABELS = ('반도체', 'AI', '로봇', '2차전지', '방산', '�
                         '자동차', '자율주행', '우주', '태양광', '보안', '건설')
 
 
+def _json_safe(obj):
+    """NaN·Infinity는 표준 JSON에 없다(브라우저 JSON.parse 실패 원인). None으로 바꾼다."""
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {k: _json_safe(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_json_safe(v) for v in obj]
+    return obj
+
+
 def get_index_quotes(date_str):
     """그 거래일 코스피·코스닥·원/달러 종가와 등락률. 조회 안 되면 그 항목은 빠진다."""
     end = datetime.strptime(str(date_str), '%Y%m%d')
@@ -1179,8 +1191,14 @@ def get_index_quotes(date_str):
             continue
         i = stamps.index(end_s)
         close = float(df['Close'].iloc[i])
+        if not math.isfinite(close):
+            continue
         prev = float(df['Close'].iloc[i - 1]) if i > 0 else None
+        if prev is not None and not math.isfinite(prev):
+            prev = None
         change = round((close - prev) / prev * 100, 2) if prev else None
+        if change is not None and not math.isfinite(change):
+            change = None
         out.append({'name': label, 'symbol': symbol,
                     'close': round(close, 2), 'change_pct': change})
     return out
@@ -1668,8 +1686,8 @@ def run(date_str=None, push=True):
     os.makedirs('data', exist_ok=True)
     json_path = f'data/{date}.json'
     with open(json_path, 'w', encoding='utf-8') as f:
-        json.dump({'date': date, 'stocks': stocks, 'market_summary': market_summary},
-                  f, ensure_ascii=False)
+        json.dump(_json_safe({'date': date, 'stocks': stocks, 'market_summary': market_summary}),
+                  f, ensure_ascii=False, allow_nan=False)
     print(f"✓ {json_path} 저장 완료 ({len(stocks)}개 종목)")
 
     # 날짜 목록 업데이트

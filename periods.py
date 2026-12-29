@@ -67,7 +67,8 @@ def _read_json(path, default=None):
 def _write_json(path, payload):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'w', encoding='utf-8') as f:
-        json.dump(payload, f, ensure_ascii=False, separators=(',', ':'))
+        json.dump(st._json_safe(payload), f, ensure_ascii=False, separators=(',', ':'),
+                  allow_nan=False)
 
 
 def _pct(new, old):
